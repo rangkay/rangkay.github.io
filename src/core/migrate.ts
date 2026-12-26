@@ -107,17 +107,53 @@ export function migrateBoard(raw: unknown): MigratedBoard | null {
 
 export const STORE_VERSION = 2;
 
-export interface StoredState {
-  v: number;
-  boards: Board[];
-  sources?: SourceStatus[];
-}
-
 export interface LoadedState {
   boards: Board[];
   sources: SourceStatus[] | null;
   /** ids of boards saved by a newer client (open read-only) */
   readOnly: string[];
+}
+
+/**
+ * Stored boards are recognised by id. One without a usable id would get a different id on every
+ * load, so it is given one in the stored data itself. Returns `raw` as is when there is nothing to do.
+ */
+export function withBoardIds(raw: unknown): unknown {
+  const lacksId = (b: unknown): b is Raw => isObj(b) && !(typeof b.id === 'string' && b.id);
+  if (!isObj(raw) || !Array.isArray(raw.boards) || !raw.boards.some(lacksId)) return raw;
+  return { ...raw, boards: raw.boards.map((b) => (lacksId(b) ? { ...b, id: uid() } : b)) };
+}
+
+export interface StoredChange {
+  boards: Board[];
+  sources: SourceStatus[];
+  /** ids of the boards changed here; every other stored board is left exactly as it is */
+  changed: ReadonlySet<string>;
+  sourcesChanged: boolean;
+}
+
+/**
+ * The envelope to write back. Only what changed here is replaced, so boards saved meanwhile by
+ * another tab stay, and so do fields that only a newer client knows.
+ */
+export function mergeStored(raw: unknown, c: StoredChange): Raw {
+  if (!isObj(raw) || !Array.isArray(raw.boards)) return { v: STORE_VERSION, boards: c.boards, sources: c.sources };
+  const mine = new Map(c.boards.filter((b) => c.changed.has(b.id)).map((b) => [b.id, b]));
+  const stored: unknown[] = raw.boards;
+  const idOf = (b: unknown) => (isObj(b) && typeof b.id === 'string' ? b.id : '');
+  const known = new Set(stored.map(idOf));
+  return {
+    ...raw,
+    v: Math.max(Number(raw.v) || 0, STORE_VERSION),
+    boards: [...[...mine.values()].filter((b) => !known.has(b.id)), ...stored.map((b) => mine.get(idOf(b)) ?? b)],
+    ...(c.sourcesChanged && { sources: c.sources }),
+  };
+}
+
+/** Same dashboard to the reader: which page is open and when it was saved do not count. */
+export function sameBoard(a: Board, b: Board): boolean {
+  const key = (x: Board) => JSON.stringify({ ...migrateBoard(x)!.board, page: '', updatedAt: 0 });
+  return key(a) === key(b);
 }
 
 /** Parse the persisted envelope; returns null when there is nothing usable. */

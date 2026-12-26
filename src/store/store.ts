@@ -10,6 +10,7 @@ import { autoTitle, cardTitle, normQ, type QueryInput } from '../core/query';
 import { DIMS, hasKey, MEASURES } from '../core/semantic';
 import { sameFilters } from '../core/urlFilters';
 import { recommend, unsuitable } from '../core/visuals';
+import { sameBoard } from '../core/migrate';
 import { loadState, saveState } from './persist';
 import type { Board, CrossHighlight, DashboardFilters, Query, Rule, SourceStatus, VisualType } from '../core/types';
 
@@ -105,16 +106,28 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let flashTimer: ReturnType<typeof setTimeout> | undefined;
 let toastSeq = 0;
 
-function scheduleSave() {
+/** What this tab changed since its last successful save. Nothing else is written. */
+const unsaved = { boards: new Set<string>(), sources: false };
+
+function saveNow() {
+  clearTimeout(saveTimer);
+  const { boards, sources } = get();
+  const ok = saveState({ boards, sources, changed: unsaved.boards, sourcesChanged: unsaved.sources });
+  if (ok) clearUnsaved();
+  set({ saveState: ok ? 'saved' : 'session' });
+}
+
+function clearUnsaved() {
+  unsaved.boards.clear();
+  unsaved.sources = false;
+}
+
+function scheduleSave(changed: { board: string } | 'sources') {
+  if (changed === 'sources') unsaved.sources = true;
+  else unsaved.boards.add(changed.board);
   set({ saveState: 'saving' });
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    const s = get();
-    const writable = s.boards.filter((b) => !s.readOnly.includes(b.id));
-    const kept = s.boards.filter((b) => s.readOnly.includes(b.id));
-    // Boards from a newer client are written back untouched so their unknown fields survive.
-    set({ saveState: saveState([...writable, ...kept], s.sources) ? 'saved' : 'session' });
-  }, SAVE_DELAY);
+  saveTimer = setTimeout(saveNow, SAVE_DELAY);
 }
 
 export function boot(prefersDark: boolean): void {
@@ -122,9 +135,43 @@ export function boot(prefersDark: boolean): void {
   if (loaded) {
     set({ boards: loaded.boards, sources: loaded.sources ?? DEFAULT_SOURCES, readOnly: loaded.readOnly, dark: prefersDark, asOf: Date.now() });
   } else {
-    set({ boards: seedBoards(), sources: DEFAULT_SOURCES, dark: prefersDark, asOf: Date.now() });
-    saveState(get().boards, get().sources);
+    const boards = seedBoards();
+    set({ boards, sources: DEFAULT_SOURCES, dark: prefersDark, asOf: Date.now() });
+    saveState({ boards, sources: DEFAULT_SOURCES, changed: new Set(boards.map((b) => b.id)), sourcesChanged: true });
   }
+}
+
+/**
+ * Take over what another tab saved. Boards with unsaved changes here keep this tab's version, and
+ * each tab keeps its own open page. Boards missing from storage are kept: nothing can delete one.
+ */
+export function syncFromStorage(): void {
+  const loaded = loadState();
+  if (!loaded) return;
+  const s = get();
+  const local = new Map(s.boards.map((b) => [b.id, b]));
+  const replaced = new Set<string>();
+  const stored = loaded.boards.map((b) => {
+    const mine = local.get(b.id);
+    local.delete(b.id);
+    if (!mine) return b;
+    if (unsaved.boards.has(b.id) || sameBoard(mine, b)) return mine;
+    replaced.add(b.id);
+    return b.pages.some((p) => p.id === mine.page) ? { ...b, page: mine.page } : b;
+  });
+  const boards = [...local.values(), ...stored];
+  const readOnly = [...loaded.readOnly, ...s.readOnly.filter((id) => local.has(id))];
+  const open = boards.find((b) => b.id === s.boardId);
+  const locked = !!open && readOnly.includes(open.id);
+  set({
+    boards, readOnly,
+    sources: unsaved.sources ? s.sources : loaded.sources ?? s.sources,
+    selected: open?.cards.some((c) => c.id === s.selected) ? s.selected : null,
+    // Undoing to a snapshot from before the other tab's change would silently remove that change.
+    ...(s.historyOf && replaced.has(s.historyOf) && { undo: [], redo: [], toast: withoutUndoToast(s) }),
+    ...(locked && { mode: 'view' as const, composer: null }),
+  });
+  if (open && replaced.has(open.id)) toast('Dashboard ini diperbarui dari tab lain');
 }
 
 /* ------------------------------------------------------------------ */
@@ -156,7 +203,7 @@ export function mutate(fn: (b: Board) => void): void {
     // "Urungkan" always undoes the newest step, so an older toast may not keep offering it.
     toast: withoutUndoToast(s),
   });
-  scheduleSave();
+  scheduleSave({ board: b.id });
 }
 
 /** Works on the board the history belongs to, so "Urungkan" still works after leaving that board. */
@@ -175,7 +222,7 @@ function swapFromHistory(from: 'undo' | 'redo') {
     [other]: [...s[other], JSON.stringify(b)],
     selected: s.selected && snap.cards.some((c) => c.id === s.selected) ? s.selected : null,
   } as Partial<AppState>);
-  scheduleSave();
+  scheduleSave({ board: b.id });
   return true;
 }
 
@@ -398,7 +445,7 @@ export function pickPage(id: string): void {
   if (!b || b.page === id || !b.pages.some((p) => p.id === id)) return;
   // Page choice is view state: never part of undo, and readers may switch pages too.
   set({ boards: replaceBoard(s.boards, { ...b, page: id }), selected: null, cross: null });
-  if (canEdit(s)) scheduleSave();
+  if (canEdit(s)) scheduleSave({ board: b.id });
 }
 
 export function deletePage(id: string): void {
@@ -541,10 +588,11 @@ export function commitComposer(): void {
   const s = get();
   const C = s.composer;
   const b = currentBoard(s);
-  if (!C || !b) return;
+  if (!C || !b || !canEdit(s)) return;
   const title = C.autoTitle ? '' : C.title.trim();
   set({ composer: null });
-  if (C.cardId) {
+  // The visual can be gone by now (deleted in another tab); then it is added as a new one below.
+  if (C.cardId && b.cards.some((x) => x.id === C.cardId)) {
     const id = C.cardId;
     mutate((x) => {
       const c = x.cards.find((y) => y.id === id);
@@ -598,7 +646,7 @@ export function createBoard(): string | null {
   const name = m.name.trim() || 'Dashboard baru';
   const b = mkBoard(name, m.tpl);
   set((s) => ({ boards: [b, ...s.boards], modal: null, boardId: b.id, mode: 'edit', undo: [], redo: [], historyOf: b.id, selected: null, cross: null }));
-  scheduleSave();
+  scheduleSave({ board: b.id });
   toast('Dashboard “' + name + '” dibuat');
   return b.id;
 }
@@ -611,7 +659,7 @@ export function pickConnector(i: number): void {
   const c = CONNECTORS[i];
   if (!c) return;
   set((s) => ({ sources: [{ name: c[0] + ' baru', detail: 'Tersambung (simulasi)', sync: 'Baru saja', status: 'ok' }, ...s.sources], modal: null }));
-  scheduleSave();
+  scheduleSave('sources');
   toast(c[0] + ' tersambung');
 }
 
@@ -622,5 +670,6 @@ export function closeModal(): void {
 /** For tests: reset to a clean state. */
 export function __reset(state: Partial<AppState> = {}): void {
   clearTimeout(saveTimer);
+  clearUnsaved();
   set({ ...initial, ...state });
 }
