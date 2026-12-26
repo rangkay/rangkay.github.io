@@ -1,5 +1,5 @@
 import { ruleColor, type CardResult } from '../core/engine';
-import { fm, fmtDelta, fmtNum } from '../core/format';
+import { deltaTone, fm, fmtDelta, fmtNum } from '../core/format';
 import { autoTitle } from '../core/query';
 import { GROUPS, MEASURES } from '../core/semantic';
 import type { Card, Tone } from '../core/types';
@@ -44,14 +44,13 @@ function KpiBody({ card, r }: { card: Card; r: CardResult }) {
   const m = MEASURES[card.q.measure];
   const tone = useTone(m?.tone);
   const rc = ruleColor(r.single, card.q.rule);
-  const good = m?.good === 'up' ? r.delta >= 0 : r.delta <= 0;
   return (
     <div className="kpi">
       <div className="kpi-val" style={rc ? { color: rc } : undefined}>
         {fmtNum(r.single, f, true)}
         {!f.pct && f.unit && <span className="unit">{f.unit}</span>}
       </div>
-      <div className={'delta ' + (good ? 'up' : 'down')}>
+      <div className={'delta ' + deltaTone(card.q, r.delta)}>
         {r.delta >= 0 ? '▲' : '▼'} {fmtDelta(r.delta, f)}<span>dibanding periode sebelumnya</span>
       </div>
       <div className="kpi-spark">
@@ -102,7 +101,7 @@ export function MiniDom({ type, card, r }: { type: 'kpi' | 'table'; card: Pick<C
     return (
       <div className="mini-kpi">
         <b>{fmtNum(r.single, f, true)}</b>
-        <span className={'delta ' + (r.delta >= 0 ? 'up' : 'down')}>{r.delta >= 0 ? '▲' : '▼'} {fmtDelta(r.delta, f)}</span>
+        <span className={'delta ' + deltaTone(card.q, r.delta)}>{r.delta >= 0 ? '▲' : '▼'} {fmtDelta(r.delta, f)}</span>
       </div>
     );
   }

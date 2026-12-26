@@ -63,6 +63,12 @@ export function fmtDelta(d: number, f: NumFormat): string {
   return nf(Math.abs(d), 1) + (f.pct ? ' poin' : '%');
 }
 
+/** CSS class for a change: "up" is good news for this measure, "down" is bad news. */
+export function deltaTone(q: Query, d: number): 'up' | 'down' {
+  const good = MEASURES[q.measure]?.good === 'up' ? d >= 0 : d <= 0;
+  return good ? 'up' : 'down';
+}
+
 export function ago(ts: number, now = Date.now()): string {
   const s = (now - ts) / 1000;
   if (s < 60) return 'baru saja';
