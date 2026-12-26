@@ -5,7 +5,7 @@ import { runQuery } from '../core/engine';
 import { clock } from '../core/format';
 import { effSpan, minSpan } from '../core/layout';
 import { DASH_PERIODS, DEFAULT_PERIOD, DIMS, GROUPS, sourcesWithDim } from '../core/semantic';
-import { filtersToParams } from '../core/urlFilters';
+import { filtersToParams, mergeFilterChange } from '../core/urlFilters';
 import { CLICKABLE } from '../core/visuals';
 import type { Board, DashboardFilters, DashPeriod } from '../core/types';
 import { useActiveFilters, useCanEdit } from '../store/selectors';
@@ -141,13 +141,10 @@ export function BoardScreen({ board }: { board: Board }) {
   /** Editors change the dashboard defaults; readers keep their choice in the URL. */
   const changeFilters = useCallback((next: DashboardFilters) => {
     setCross(null);
-    if (canEdit) {
-      setDefaultFilters(next);
-      setParams({}, { replace: true });
-    } else {
-      setParams(filtersToParams(next, board.filters), { replace: true });
-    }
-  }, [canEdit, board.filters, setParams]);
+    const defaults = canEdit ? mergeFilterChange(board.filters, filters, next) : board.filters;
+    if (canEdit) setDefaultFilters(defaults);
+    setParams(filtersToParams(next, defaults), { replace: true });
+  }, [canEdit, board.filters, filters, setParams]);
 
   const resetFilters = useCallback(() => {
     changeFilters({ period: DEFAULT_PERIOD, dims: filters.dims.map((f) => ({ dim: f.dim, values: [] })) });

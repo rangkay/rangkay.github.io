@@ -54,10 +54,31 @@ describe('history', () => {
     expect(board().filters.dims.map((d) => d.dim)).toEqual(['lini']);
   });
 
-  it('changing default filter values is not an undo step', () => {
+  it('undoes a change of the default filters on its own, before the change made earlier', () => {
+    const id = board().cards[0].id;
+    deleteCard(id);
     setDefaultFilters({ period: 'd7', dims: [{ dim: 'lini', values: ['Lini 2'] }] });
-    expect(board().filters.period).toBe('d7');
+    undo();
+    expect(board().filters).toEqual({ period: 'd30', dims: [{ dim: 'lini', values: [] }] });
+    expect(board().cards.some((c) => c.id === id)).toBe(false);
+    undo();
+    expect(board().cards[0].id).toBe(id);
+  });
+
+  it('does not record a filter choice that changes nothing', () => {
+    setDefaultFilters({ period: 'd30', dims: [{ dim: 'lini', values: [] }] });
     expect(useStore.getState().undo).toHaveLength(0);
+    expect(useStore.getState().toast).toBeNull();
+  });
+
+  it('says so in view mode, where there is no undo button', () => {
+    setDefaultFilters({ period: 'q', dims: [{ dim: 'lini', values: [] }] });
+    expect(useStore.getState().toast).toBeNull();
+    setMode('view');
+    setDefaultFilters({ period: 'd7', dims: [{ dim: 'lini', values: [] }] });
+    expect(useStore.getState().toast).toMatchObject({ msg: 'Filter bawaan dashboard diubah', undo: true });
+    undo();
+    expect(board().filters.period).toBe('q');
   });
 });
 

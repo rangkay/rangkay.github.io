@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyUrlFilters, filtersToParams, hasFilterParams } from './urlFilters';
+import { applyUrlFilters, filtersToParams, hasFilterParams, mergeFilterChange } from './urlFilters';
 import type { DashboardFilters } from './types';
 
 const DEF: DashboardFilters = { period: 'd30', dims: [{ dim: 'lini', values: [] }, { dim: 'shift', values: ['Shift 1'] }] };
@@ -15,6 +15,22 @@ describe('reader filters in the URL', () => {
   it('writes nothing when the view equals the defaults', () => {
     expect(filtersToParams(DEF, DEF).toString()).toBe('');
     expect(hasFilterParams(new URLSearchParams(''), DEF)).toBe(false);
+  });
+
+  it.each([
+    ['a period', { period: 'y' as const }, 'y', ['Shift 1']],
+    ['another dimension', { shift: ['Shift 3'] }, 'd30', ['Shift 3']],
+  ])('changing %s keeps the rest of a shared link out of the defaults', (_, change, period, shift) => {
+    const shown = applyUrlFilters(DEF, new URLSearchParams('lini=Lini+2'));
+    const next: DashboardFilters = {
+      period: 'period' in change ? change.period : shown.period,
+      dims: shown.dims.map((d) => (d.dim === 'shift' && 'shift' in change ? { dim: 'shift', values: change.shift } : d)),
+    };
+    const merged = mergeFilterChange(DEF, shown, next);
+    expect(merged).toEqual({ period, dims: [{ dim: 'lini', values: [] }, { dim: 'shift', values: shift }] });
+    const params = filtersToParams(next, merged);
+    expect(params.toString()).toBe('lini=Lini+2');
+    expect(applyUrlFilters(merged, params)).toEqual(next);
   });
 
   it('cannot add a filter the dashboard does not have', () => {

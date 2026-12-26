@@ -8,6 +8,7 @@ import { ruleDefault } from '../core/engine';
 import { defaultSize, fitHeight } from '../core/layout';
 import { autoTitle, cardTitle, normQ, type QueryInput } from '../core/query';
 import { DIMS, hasKey, MEASURES } from '../core/semantic';
+import { sameFilters } from '../core/urlFilters';
 import { recommend, unsuitable } from '../core/visuals';
 import { loadState, saveState } from './persist';
 import type { Board, CrossHighlight, DashboardFilters, Query, Rule, SourceStatus, VisualType } from '../core/types';
@@ -139,8 +140,8 @@ function withoutUndoToast(s: AppState): Toast | null {
   return s.toast?.undo ? null : s.toast;
 }
 
-/** Apply a change to the open board. Undoable changes are recorded in history. */
-export function mutate(fn: (b: Board) => void, undoable = true): void {
+/** Apply a change to the open board and record it in history. */
+export function mutate(fn: (b: Board) => void): void {
   const s = get();
   const b = currentBoard(s);
   if (!b || !canEdit(s)) return;
@@ -150,10 +151,10 @@ export function mutate(fn: (b: Board) => void, undoable = true): void {
   next.updatedAt = Date.now();
   set({
     boards: replaceBoard(s.boards, next),
-    undo: undoable ? [...s.undo, before].slice(-HISTORY_LIMIT) : s.undo,
-    redo: undoable ? [] : s.redo,
+    undo: [...s.undo, before].slice(-HISTORY_LIMIT),
+    redo: [],
     // "Urungkan" always undoes the newest step, so an older toast may not keep offering it.
-    toast: undoable ? withoutUndoToast(s) : s.toast,
+    toast: withoutUndoToast(s),
   });
   scheduleSave();
 }
@@ -255,12 +256,16 @@ export function setCross(c: CrossHighlight | null): void {
   set({ cross: c });
 }
 
-/** Editor sets the dashboard's default filter values (not part of undo, as in the prototype). */
+/** Editor sets the dashboard's default filter values, for every reader. */
 export function setDefaultFilters(filters: DashboardFilters): void {
   set({ cross: null });
-  mutate((b) => {
-    b.filters = clone(filters);
-  }, false);
+  const b = currentBoard();
+  if (!b || !canEdit() || sameFilters(b.filters, filters)) return;
+  mutate((x) => {
+    x.filters = clone(filters);
+  });
+  // View mode has no undo button, and there the change is easily mistaken for a personal choice.
+  if (get().mode === 'view') toast('Filter bawaan dashboard diubah', true);
 }
 
 export function addFilterDim(dim: string): void {

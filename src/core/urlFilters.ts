@@ -25,14 +25,36 @@ export function applyUrlFilters(filters: DashboardFilters, params: URLSearchPara
   };
 }
 
+const sameValues = (a: string[], b: string[]) => a.length === b.length && a.every((v) => b.includes(v));
+
+export function sameFilters(a: DashboardFilters, b: DashboardFilters): boolean {
+  return a.period === b.period && a.dims.length === b.dims.length
+    && a.dims.every((f, i) => f.dim === b.dims[i].dim && sameValues(f.values, b.dims[i].values));
+}
+
+/**
+ * New dashboard defaults after an editor changed `shown` into `next`. Only the part that was
+ * changed is taken over: choices that came along with a shared link stay in the link.
+ */
+export function mergeFilterChange(defaults: DashboardFilters, shown: DashboardFilters, next: DashboardFilters): DashboardFilters {
+  const valuesOf = (f: DashboardFilters, dim: string) => f.dims.find((x) => x.dim === dim)?.values;
+  return {
+    period: next.period !== shown.period ? next.period : defaults.period,
+    dims: defaults.dims.map((d) => {
+      const was = valuesOf(shown, d.dim) ?? d.values;
+      const now = valuesOf(next, d.dim) ?? was;
+      return { dim: d.dim, values: [...(sameValues(was, now) ? d.values : now)] };
+    }),
+  };
+}
+
 /** Params that describe `filters` relative to the dashboard defaults (only differences are written). */
 export function filtersToParams(filters: DashboardFilters, defaults: DashboardFilters): URLSearchParams {
   const out = new URLSearchParams();
   if (filters.period !== defaults.period) out.set(PERIOD_PARAM, filters.period);
   filters.dims.forEach((f) => {
     const d = defaults.dims.find((x) => x.dim === f.dim);
-    const same = d && d.values.length === f.values.length && d.values.every((v) => f.values.includes(v));
-    if (same) return;
+    if (d && sameValues(d.values, f.values)) return;
     if (!f.values.length) out.append(f.dim, '*');
     else f.values.forEach((v) => out.append(f.dim, v));
   });

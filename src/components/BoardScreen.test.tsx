@@ -46,6 +46,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('an editor who opened a filtered link', () => {
+  const choosePeriod = (v: string) => fireEvent.change(screen.getByLabelText('Periode'), { target: { value: v } });
+
+  it('saves only the filter that was changed as the default', () => {
+    show(1280, 1000, '/?lini=Lini+2');
+    choosePeriod('d7');
+    expect(currentBoard()!.filters).toEqual({ period: 'd7', dims: [{ dim: 'lini', values: [] }] });
+    expect(screen.getByText(/disaring ke Lini 2/)).toBeTruthy();
+  });
+
+  it('replaces the choice from the link when that same filter is changed', () => {
+    show(1280, 1000, '/?periode=q');
+    choosePeriod('d7');
+    expect(currentBoard()!.filters.period).toBe('d7');
+    expect(screen.getByText(/^7 hari terakhir, dari/i)).toBeTruthy();
+  });
+});
+
 describe('resizing on a phone', () => {
   beforeEach(() => show(390, 360));
 
