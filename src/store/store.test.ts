@@ -61,6 +61,57 @@ describe('history', () => {
   });
 });
 
+describe('"Urungkan" in the toast', () => {
+  it('still works after leaving the board', () => {
+    const b = setup();
+    const id = b.cards[0].id;
+    deleteCard(id);
+    openBoard(null);
+    expect(useStore.getState().toast?.undo).toBe(true);
+    undo();
+    expect(useStore.getState().boards[0].cards[0].id).toBe(id);
+    openBoard(b.id);
+    redo();
+    expect(board().cards.some((c) => c.id === id)).toBe(false);
+  });
+
+  it('goes away when another board opens, and that board is left alone', () => {
+    const b = setup();
+    const other = mkBoard('Lain', 'wms');
+    useStore.setState((s) => ({ boards: [...s.boards, other] }));
+    deleteCard(b.cards[0].id);
+    openBoard(null);
+    openBoard(other.id);
+    expect(useStore.getState().toast).toBeNull();
+    undo();
+    expect(board()).toEqual(other);
+    expect(useStore.getState().boards[0].cards).toHaveLength(b.cards.length - 1);
+  });
+
+  it('goes away after a newer change, so it cannot undo the wrong one', () => {
+    setup();
+    deleteCard(board().cards[0].id);
+    resizeCard(board().cards[0].id, 7, 300);
+    expect(useStore.getState().toast).toBeNull();
+  });
+
+  it('goes away when the editor becomes a reader', () => {
+    setup();
+    deleteCard(board().cards[0].id);
+    setRole('viewer');
+    expect(useStore.getState().toast).toBeNull();
+  });
+
+  it('does not touch a board that became read-only', () => {
+    const b = setup();
+    deleteCard(b.cards[0].id);
+    openBoard(null);
+    useStore.setState({ readOnly: [b.id] });
+    undo();
+    expect(useStore.getState().boards[0].cards).toHaveLength(b.cards.length - 1);
+  });
+});
+
 describe('editing the layout', () => {
   beforeEach(setup);
 

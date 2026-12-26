@@ -64,6 +64,8 @@ export interface AppState {
   toast: Toast | null;
   undo: string[];
   redo: string[];
+  /** board the undo history belongs to; it stays while the user is on a page without a board */
+  historyOf: string | null;
   saveState: SaveState;
   renamingBoard: boolean;
   pageRename: string | null;
@@ -74,7 +76,7 @@ const initial: AppState = {
   role: 'editor', mode: 'view', dark: false, asOf: Date.now(),
   boards: [], sources: DEFAULT_SOURCES, readOnly: [], boardId: null,
   selected: null, cross: null, flash: null, composer: null, modal: null, toast: null,
-  undo: [], redo: [], saveState: 'saved', renamingBoard: false, pageRename: null, search: '',
+  undo: [], redo: [], historyOf: null, saveState: 'saved', renamingBoard: false, pageRename: null, search: '',
 };
 
 export const useStore = create<AppState>()(() => ({ ...initial }));
@@ -90,8 +92,8 @@ export function currentBoard(s: AppState = get()): Board | null {
   return s.boards.find((b) => b.id === s.boardId) ?? null;
 }
 
-export function canEdit(s: AppState = get()): boolean {
-  return s.role === 'editor' && !(s.boardId && s.readOnly.includes(s.boardId));
+export function canEdit(s: AppState = get(), id: string | null = s.boardId): boolean {
+  return s.role === 'editor' && !(id && s.readOnly.includes(id));
 }
 
 /* ------------------------------------------------------------------ */
@@ -132,6 +134,11 @@ function replaceBoard(boards: Board[], b: Board): Board[] {
   return boards.map((x) => (x.id === b.id ? b : x));
 }
 
+/** The toast without its "Urungkan" button, once that button would undo something else or nothing. */
+function withoutUndoToast(s: AppState): Toast | null {
+  return s.toast?.undo ? null : s.toast;
+}
+
 /** Apply a change to the open board. Undoable changes are recorded in history. */
 export function mutate(fn: (b: Board) => void, undoable = true): void {
   const s = get();
@@ -145,15 +152,18 @@ export function mutate(fn: (b: Board) => void, undoable = true): void {
     boards: replaceBoard(s.boards, next),
     undo: undoable ? [...s.undo, before].slice(-HISTORY_LIMIT) : s.undo,
     redo: undoable ? [] : s.redo,
+    // "Urungkan" always undoes the newest step, so an older toast may not keep offering it.
+    toast: undoable ? withoutUndoToast(s) : s.toast,
   });
   scheduleSave();
 }
 
+/** Works on the board the history belongs to, so "Urungkan" still works after leaving that board. */
 function swapFromHistory(from: 'undo' | 'redo') {
   const s = get();
-  const b = currentBoard(s);
+  const b = s.boards.find((x) => x.id === s.historyOf);
   const stack = s[from];
-  if (!b || !stack.length || !canEdit(s)) return false;
+  if (!b || !stack.length || !canEdit(s, b.id)) return false;
   const snap = JSON.parse(stack[stack.length - 1]) as Board;
   if (!snap.pages.some((p) => p.id === snap.page)) snap.page = snap.pages[0].id;
   snap.updatedAt = Date.now();
@@ -201,7 +211,10 @@ function flashCard(id: string) {
 /* ------------------------------------------------------------------ */
 
 export function setRole(role: Role): void {
-  set((s) => ({ role, mode: role === 'editor' ? s.mode : 'view', composer: role === 'editor' ? s.composer : null, selected: null }));
+  set((s) => ({
+    role, mode: role === 'editor' ? s.mode : 'view', composer: role === 'editor' ? s.composer : null, selected: null,
+    toast: role === 'editor' ? s.toast : withoutUndoToast(s),
+  }));
 }
 
 export function toggleTheme(): void {
@@ -224,7 +237,9 @@ export function openBoard(id: string | null): void {
   const b = id ? s.boards.find((x) => x.id === id) : null;
   set({
     boardId: b ? b.id : null, mode: 'view', selected: null, cross: null, pageRename: null, renamingBoard: false,
-    undo: [], redo: [], composer: null,
+    composer: null,
+    // History survives a visit to a page without a board, and ends when another board opens.
+    ...(b && b.id !== s.historyOf && { undo: [], redo: [], historyOf: b.id, toast: withoutUndoToast(s) }),
   });
 }
 
@@ -577,7 +592,7 @@ export function createBoard(): string | null {
   if (m?.type !== 'new') return null;
   const name = m.name.trim() || 'Dashboard baru';
   const b = mkBoard(name, m.tpl);
-  set((s) => ({ boards: [b, ...s.boards], modal: null, boardId: b.id, mode: 'edit', undo: [], redo: [], selected: null, cross: null }));
+  set((s) => ({ boards: [b, ...s.boards], modal: null, boardId: b.id, mode: 'edit', undo: [], redo: [], historyOf: b.id, selected: null, cross: null }));
   scheduleSave();
   toast('Dashboard “' + name + '” dibuat');
   return b.id;
