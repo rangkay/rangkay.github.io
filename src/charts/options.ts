@@ -20,10 +20,13 @@ export interface ChartOpts {
   highlight?: string | null;
   /** spark line colour */
   color?: string;
+  /** font stack for canvas text; see charts/font.ts */
+  font?: string;
 }
 
 /** Canvas text needs its own fallbacks: without them a missing web font turns into serif. */
-export const FONT = "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+export const FALLBACK_FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+export const FONT = "'Plus Jakarta Sans', " + FALLBACK_FONT;
 
 export function palette(dark: boolean) {
   return {
@@ -52,6 +55,7 @@ function rgba(hex: string, a: number): string {
 
 export function buildOption(type: ChartKind, data: ResultData, q: Query, o: ChartOpts): Opt {
   const p = palette(o.dark);
+  const font = o.font ?? FONT;
   const f = fm(q);
   const m = MEASURES[q.measure];
   const label = m ? m.label : q.measure;
@@ -83,7 +87,7 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
   });
   const tip: Opt = {
     show: !mini, trigger: 'axis', confine: true, valueFormatter: fmt, backgroundColor: p.tip, borderColor: p.line,
-    textStyle: { color: p.ink, fontSize: 12, fontFamily: FONT }, axisPointer: { type: 'shadow', shadowStyle: { color: p.line } },
+    textStyle: { color: p.ink, fontSize: 12, fontFamily: font }, axisPointer: { type: 'shadow', shadowStyle: { color: p.line } },
   };
   const itemTip = (): Opt => ({ ...tip, trigger: 'item' });
   const legend: Opt = {
@@ -93,7 +97,7 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
   const grid: Opt = { left: 2, right: mini ? 2 : 10, top: mini ? 6 : 14, bottom: mini ? 2 : multi ? 32 : 2, containLabel: !mini };
   const base: Opt = {
     color: p.series, animation: o.animate !== false, animationDuration: 520, animationEasing: 'cubicOut',
-    textStyle: { fontFamily: FONT, fontSize: 11, color: p.muted }, tooltip: tip, grid, legend,
+    textStyle: { fontFamily: font, fontSize: 11, color: p.muted }, tooltip: tip, grid, legend,
   };
   const X = (obj: Opt): Opt => ({ ...base, ...obj });
   const dim = (vals: number[]) => vals.map((v, i) => (hl && cats[i] !== hl ? { value: v, itemStyle: { opacity: 0.22 } } : v));
@@ -298,9 +302,9 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
           progress: { show: true, width: mini ? 9 : 16, roundCap: true, itemStyle: { color: gc } },
           axisLine: { roundCap: true, lineStyle: { width: mini ? 9 : 16, color: [[1, p.track]] } },
           pointer: { show: false }, axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false }, anchor: { show: false },
-          title: { show: !mini, offsetCenter: [0, '36%'], color: p.muted, fontSize: 12, fontFamily: FONT },
+          title: { show: !mini, offsetCenter: [0, '36%'], color: p.muted, fontSize: 12, fontFamily: font },
           detail: {
-            valueAnimation: true, offsetCenter: [0, mini ? '2%' : '-4%'], fontSize: mini ? 17 : 30, fontWeight: 800, fontFamily: FONT, color: p.ink,
+            valueAnimation: true, offsetCenter: [0, mini ? '2%' : '-4%'], fontSize: mini ? 17 : 30, fontWeight: 800, fontFamily: font, color: p.ink,
             formatter: (v: number) => fmtNum(v, f, true),
           },
           data: [{ value: single, name: 'dari maksimum ' + compact(gmax) + (f.pct ? '%' : '') }],
@@ -328,8 +332,8 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
       return {
         animation: false,
         graphic: [
-          { type: 'text', left: 'center', top: mini ? '26%' : '28%', style: { text: fmtNum(single, f, true), font: '800 ' + (mini ? 24 : 46) + 'px ' + FONT, fill: rc || p.ink } },
-          { type: 'text', left: 'center', top: '66%', style: { text: f.pct ? 'persen' : f.unit, font: '600 ' + (mini ? 11 : 14) + 'px ' + FONT, fill: p.muted } },
+          { type: 'text', left: 'center', top: mini ? '26%' : '28%', style: { text: fmtNum(single, f, true), font: '800 ' + (mini ? 24 : 46) + 'px ' + font, fill: rc || p.ink } },
+          { type: 'text', left: 'center', top: '66%', style: { text: f.pct ? 'persen' : f.unit, font: '600 ' + (mini ? 11 : 14) + 'px ' + font, fill: p.muted } },
         ],
       };
     }

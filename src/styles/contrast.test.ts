@@ -4,6 +4,8 @@ import { buildOption, palette } from '../charts/options';
 import { TAG_COLORS } from '../core/board';
 import { RULE_INKS } from '../core/engine';
 import { normQ } from '../core/query';
+import favicon from '../../public/favicon.svg?raw';
+import indexHtml from '../../index.html?raw';
 import css from './tokens.css?raw';
 
 const [lightCss, darkCss] = css.split(':root[data-theme="dark"]');
@@ -63,4 +65,7 @@ it('white text reads on both ends of the button gradient', () => {
   const stops = /--grad: ([^;]+);/.exec(css)?.[1].match(/#[0-9A-F]{6}/g) ?? [];
   expect(stops).toHaveLength(2);
   stops.forEach((c) => expect(contrast('#FFFFFF', c), c).toBeGreaterThanOrEqual(4.5));
+  // the tab icon and the phone's browser bar follow the logo
+  expect(favicon.match(/stop-color="(#[0-9A-F]{6})"/g)).toEqual(stops.map((c) => `stop-color="${c}"`));
+  expect(indexHtml).toContain(`name="theme-color" content="${stops[0]}"`);
 });
