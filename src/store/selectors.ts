@@ -14,6 +14,11 @@ export function useCanEdit(): boolean {
   return useStore((s) => s.role === 'editor' && !(s.boardId && s.readOnly.includes(s.boardId)));
 }
 
+/** Whether to draw in dark colours. Not the same as the chosen theme: print is always light. */
+export function useDark(): boolean {
+  return useStore((s) => s.dark && !s.printing);
+}
+
 const NO_FILTERS: DashboardFilters = { period: 'd30', dims: [] };
 
 /**

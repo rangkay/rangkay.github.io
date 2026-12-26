@@ -8,7 +8,7 @@ import { useViewportWidth } from './components/hooks';
 import { Icon } from './components/Icon';
 import { Modals } from './components/Modals';
 import { DataScreen, HomeScreen } from './components/Screens';
-import { useCanEdit, useCurrentBoard } from './store/selectors';
+import { useCanEdit, useCurrentBoard, useDark } from './store/selectors';
 import {
   cancelRename, canEdit, deleteCard, openBoard, openComposer, openConnect, openNewBoard, redo, renameBoard, select, setMode, setRole,
   startRenameBoard, toast, toggleTheme, undo, useStore,
@@ -204,7 +204,7 @@ function useShortcuts() {
 
 function Shell() {
   const vw = useViewportWidth();
-  const dark = useStore((s) => s.dark);
+  const dark = useDark();
   const fab = useFabActions();
   const { pathname } = useLocation();
   useShortcuts();

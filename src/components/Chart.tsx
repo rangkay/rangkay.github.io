@@ -4,6 +4,7 @@ import { chartFont, watchFont } from '../charts/font';
 import { buildOption, type ChartKind } from '../charts/options';
 import type { ResultData } from '../core/engine';
 import type { Query } from '../core/types';
+import { useDark } from '../store/selectors';
 import { useStore } from '../store/store';
 
 const reducedMotion = (): boolean => {
@@ -35,9 +36,10 @@ export function Chart({ kind, data, q, mini, color, highlight, onPick, label }: 
   const inst = useRef<echarts.ECharts | null>(null);
   const pick = useRef(onPick);
   const [visible, setVisible] = useState(false);
-  const dark = useStore((s) => s.dark);
+  const dark = useDark();
+  const printing = useStore((s) => s.printing);
   const font = useSyncExternalStore(watchFont, chartFont, chartFont);
-  const drawnFont = useRef(font);
+  const drawn = useRef({ font, printing });
 
   useEffect(() => {
     pick.current = onPick;
@@ -93,10 +95,11 @@ export function Chart({ kind, data, q, mini, color, highlight, onPick, label }: 
     const chart = inst.current;
     if (!chart) return;
     // The web font arriving only swaps the letters; replaying the entry animation would look like new data.
-    const swap = drawnFont.current !== font;
-    drawnFont.current = font;
+    // Print needs the finished chart at once, and coming back from it shows nothing new either.
+    const swap = drawn.current.font !== font || drawn.current.printing !== printing;
+    drawn.current = { font, printing };
     chart.setOption(buildOption(kind, data, q, { dark, mini, color, highlight, font, animate: !mini && !swap && !reducedMotion() }), { notMerge: true });
-  }, [visible, kind, data, q, dark, mini, color, highlight, font]);
+  }, [visible, kind, data, q, dark, printing, mini, color, highlight, font]);
 
   return <div ref={el} className="chart" role="img" aria-label={label} />;
 }

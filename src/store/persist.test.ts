@@ -5,10 +5,10 @@ import { mkBoard } from '../core/board';
 import { QUERY_SCHEMA_VERSION } from '../core/query';
 import type { Board } from '../core/types';
 import { watchPage } from './lifecycle';
-import { STORAGE_KEY } from './persist';
+import { STORAGE_KEY, THEME_KEY } from './persist';
 import {
   __reset, boot, commitComposer, currentBoard, deleteCard, openBoard, openComposer, openConnect, pickConnector, pickPage, renameBoard,
-  resizeCard, setMode, setQ, syncFromStorage, undo, useStore,
+  resizeCard, setMode, setQ, syncFromStorage, toggleTheme, undo, useStore,
 } from './store';
 
 type Stored = { v: number; boards: Board[]; sources: { name: string }[]; [k: string]: unknown };
@@ -162,6 +162,58 @@ describe('page events', () => {
     otherTab((s) => { s.boards[0].name = 'Dari tab lain'; });
     storageEvent();
     expect(board().name).toBe('Dari tab lain');
+  });
+
+  it('printing is remembered only while it lasts, and leaves the theme choice alone', () => {
+    useStore.setState({ dark: true });
+    window.dispatchEvent(new Event('beforeprint'));
+    expect(useStore.getState()).toMatchObject({ printing: true, dark: true });
+    window.dispatchEvent(new Event('afterprint'));
+    expect(useStore.getState()).toMatchObject({ printing: false, dark: true });
+    expect(localStorage.getItem(THEME_KEY)).toBeNull();
+  });
+});
+
+describe('theme', () => {
+  const bootWith = (systemDark: boolean) => {
+    __reset();
+    boot(systemDark);
+    return useStore.getState().dark;
+  };
+
+  it('follows the system until the reader picks one', () => {
+    expect(bootWith(true)).toBe(true);
+    expect(bootWith(false)).toBe(false);
+    expect(localStorage.getItem(THEME_KEY)).toBeNull();
+  });
+
+  it('keeps the choice after a reload, against the system in both directions', () => {
+    toggleTheme();
+    expect(bootWith(false)).toBe(true);
+    toggleTheme();
+    expect(bootWith(true)).toBe(false);
+  });
+
+  it('ignores a value it does not know', () => {
+    localStorage.setItem(THEME_KEY, 'ungu');
+    expect(bootWith(true)).toBe(true);
+    expect(bootWith(false)).toBe(false);
+  });
+
+  it('still switches when storage is blocked', () => {
+    const blocked = () => { throw new Error('blocked'); };
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked);
+    expect(bootWith(true)).toBe(true);
+    toggleTheme();
+    expect(useStore.getState().dark).toBe(false);
+  });
+
+  it('does not touch the saved dashboards', () => {
+    const before = localStorage.getItem(STORAGE_KEY);
+    toggleTheme();
+    saved();
+    expect(localStorage.getItem(STORAGE_KEY)).toBe(before);
   });
 });
 
