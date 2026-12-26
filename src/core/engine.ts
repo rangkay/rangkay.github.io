@@ -1,13 +1,13 @@
 /**
  * Sample-data query engine. It answers the same request/response contract as
  * POST /v1/query, so moving to live data swaps the transport, not the UI.
- * Numbers are deterministic and follow the sentence (sums grow with the period,
- * filters shrink totals, percentages stay bounded).
+ * Every answer is counted from the same sample records (see facts.ts), so cards about
+ * the same thing agree however they are grouped, filtered or dated.
  */
-import { BULAN, DIMS, GROUPS, MEASURES, PERIOD_DAYS, SOURCES } from './semantic';
+import { cellsOf, dayParts, factReader, periodWindow, type Cell, type DayNo } from './facts';
 import { effPeriod, effState } from './filters';
-import { hash, rnd } from './format';
-import type { DashPeriod, DashboardFilters, Query, Rule, RuleTone } from './types';
+import { BULAN, DIMS, GROUPS, MEASURES, SOURCES } from './semantic';
+import type { Agg, DashboardFilters, Query, Rule, RuleTone } from './types';
 
 export interface Series {
   name: string;
@@ -17,11 +17,11 @@ export interface Series {
 export interface ResultData {
   categories: string[] | null;
   series: Series[];
-  /** overall number (total for sums, mean otherwise) */
+  /** the whole period as one number, counted the way the sentence asks */
   single: number | null;
-  /** short trend for KPI sparklines */
+  /** last days of the period, one value per day, for KPI sparklines */
   spark: number[];
-  /** change against the previous period, % (or points for percentages) */
+  /** change against the same number of days right before, % (or points for percentages) */
   delta: number;
 }
 
@@ -49,101 +49,106 @@ export interface EngineContext {
 
 export const RULE_COLORS: Record<RuleTone, string> = { danger: '#EF4444', warn: '#F59E0B', success: '#10B981' };
 
-const DAY = 86400000;
-
-export function dayLabels(n: number, end: Date): string[] {
-  const out: string[] = [];
-  for (let i = n - 1; i >= 0; i--) {
-    const d = new Date(end.getTime() - i * DAY);
-    out.push(d.getDate() + ' ' + BULAN[d.getMonth()]);
-  }
-  return out;
-}
-
-export function monthLabels(per: DashPeriod, end: Date): string[] {
-  const n = per === 'y' ? 12 : per === 'q' ? 3 : 2;
-  const out: string[] = [];
-  for (let i = n - 1; i >= 0; i--) out.push(BULAN[(end.getMonth() - i + 12 * 2) % 12]);
-  return out;
-}
-
 const EMPTY: ResultData = { categories: null, series: [], single: null, spark: [], delta: 0 };
 
-/** Generate the sample result for one query. Returns an empty result for unknown measures. */
+/** Running summary of a set of records; every way of counting is read from the same one. */
+interface Tally {
+  sum: number;
+  count: number;
+  min: number;
+  max: number;
+}
+
+const newTally = (): Tally => ({ sum: 0, count: 0, min: Infinity, max: -Infinity });
+
+function addTo(t: Tally, v: number): void {
+  t.sum += v;
+  t.count++;
+  if (v < t.min) t.min = v;
+  if (v > t.max) t.max = v;
+}
+
+function readTally(t: Tally, agg: Agg, decimals: boolean): number {
+  if (!t.count) return 0;
+  const v = agg === 'avg' ? t.sum / t.count : t[agg];
+  return decimals ? Math.round(v * 10) / 10 : Math.round(v);
+}
+
+/** Change from one period to the next: points for percentages, % for everything else. */
+function change(now: number, before: number, points: boolean): number {
+  if (points) return Math.round((now - before) * 10) / 10;
+  return before ? Math.round((now / before - 1) * 1000) / 10 : 0;
+}
+
+const SPARK_DAYS = 12;
+
+function timeLabel(day: DayNo, group: string): string {
+  const { date, month } = dayParts(day);
+  return group === 'month' ? BULAN[month] : date + ' ' + BULAN[month];
+}
+
+/** Count the sample records for one query. Returns an empty result when nothing can match. */
 export function genData(q: Query, filters: DashboardFilters, ctx: EngineContext = {}): ResultData {
   const m = MEASURES[q.measure];
   const g = GROUPS[q.group];
   if (!m || !g) return EMPTY;
-  const end = ctx.asOf ?? new Date();
-  const per = effPeriod(q, filters);
-  const days = PERIOD_DAYS[per];
-  const eff = effState(q, filters).eff;
-  const seed = hash([q.measure, q.agg, q.group, q.split, per, JSON.stringify(eff)].join('|'));
-  const hasLini = SOURCES[m.src].dims.includes('lini');
-  const nL = hasLini ? (eff.lini || DIMS.lini.values).length : 1;
-  const linMul = q.group !== 'lini' && q.split !== 'lini' ? nL : 1;
-  let oFrac = 1;
-  Object.keys(eff).forEach((d) => {
-    if (d === 'lini' || d === q.group || d === q.split) return;
-    oFrac *= eff[d].length / DIMS[d].values.length;
-  });
-  const mul = linMul * oFrac;
-  const aggK = q.agg === 'max' ? (m.pct ? 1.1 : 1.45) : q.agg === 'min' ? (m.pct ? 0.82 : 0.55) : 1;
-  const dec = (m.pct || m.dec) && q.agg !== 'count';
-  const fin = (v: number) => {
-    if (m.pct && q.agg !== 'count') v = Math.min(v, 99.5);
-    return dec ? Math.round(v * 10) / 10 : Math.round(v);
-  };
-  const out: ResultData = { categories: null, series: [], single: null, spark: [], delta: Math.round((rnd(seed, 88) - 0.42) * (m.pct ? 40 : 140)) / 10 };
+  const st = effState(q, filters);
+  if (st.empty) return EMPTY;
 
-  if (g.kind === 'none') {
-    const r = rnd(seed, 77);
-    let v: number;
-    if (q.agg === 'count') v = days * 24 * (0.8 + r * 0.4) * mul;
-    else if (m.pct) v = m.base * (0.9 + r * 0.2) * aggK;
-    else if (q.agg === 'sum') v = m.base * days * mul * (0.92 + r * 0.16);
-    else v = m.base * (0.85 + r * 0.3) * aggK;
-    const single = fin(v);
-    out.single = single;
-    for (let k = 0; k < 12; k++) out.spark.push(fin(single * (0.86 + rnd(seed, k + 200) * 0.28)));
-    return out;
+  const { from, to } = periodWindow(effPeriod(q, filters), ctx.asOf ?? new Date());
+  const length = to - from + 1;
+  const points = !!m.pct && q.agg !== 'count';
+  const decimals = !!(m.pct || m.dec) && q.agg !== 'count';
+  const read = (t: Tally) => readTally(t, q.agg, decimals);
+
+  const { dims } = SOURCES[m.src];
+  const valuesOf = (dim: string) => st.eff[dim] ?? DIMS[dim].values;
+  const nameIn = (cell: Cell, dim: string) => DIMS[dim].values[cell[dims.indexOf(dim)]];
+  const cells = cellsOf(m.src).filter((cell) => dims.every((dim) => valuesOf(dim).includes(nameIn(cell, dim))));
+
+  const splits = q.split === 'none' ? null : valuesOf(q.split);
+  const categories = g.kind === 'cat' ? [...valuesOf(q.group)] : [];
+  const rows = (splits ?? [m.label]).map((name) => ({ name, tallies: categories.map(newTally) }));
+  const places = cells.map((cell) => ({
+    cell,
+    row: splits ? splits.indexOf(nameIn(cell, q.split)) : 0,
+    col: g.kind === 'cat' ? categories.indexOf(nameIn(cell, q.group)) : 0,
+  }));
+
+  const facts = factReader(m.id);
+  const total = newTally();
+  const spark: number[] = [];
+  for (let day = from; day <= to; day++) {
+    if (g.kind === 'time') {
+      const label = timeLabel(day, q.group);
+      if (categories.at(-1) !== label) {
+        categories.push(label);
+        rows.forEach((r) => r.tallies.push(newTally()));
+      }
+    }
+    const today = newTally();
+    places.forEach(({ cell, row, col }) => {
+      const tally = g.kind === 'none' ? null : rows[row].tallies[g.kind === 'time' ? categories.length - 1 : col];
+      facts(day, cell).forEach((v) => {
+        addTo(total, v);
+        addTo(today, v);
+        if (tally) addTo(tally, v);
+      });
+    });
+    if (day > to - SPARK_DAYS) spark.push(read(today));
   }
 
-  const cats =
-    g.kind === 'time'
-      ? q.group === 'day' ? dayLabels(Math.min(days, 30), end) : monthLabels(per, end)
-      : (eff[q.group] || g.cats || []).slice();
-  const splits = q.split === 'none' ? null : (eff[q.split] || DIMS[q.split].values).slice();
+  const before = newTally();
+  for (let day = from - length; day < from; day++) cells.forEach((cell) => facts(day, cell).forEach((v) => addTo(before, v)));
 
-  const cell = (i: number, j: number): number => {
-    const r = rnd(seed, i * 17 + j * 101 + 3);
-    if (q.agg === 'count') {
-      const v = (6 + r * 18) * (g.kind === 'time' ? (q.group === 'month' ? 30 : 1) : days / 7) * mul;
-      return Math.max(1, Math.round(v));
-    }
-    if (m.pct) return fin(m.base * (0.8 + r * 0.4) * aggK);
-    let v = m.base * (0.6 + r * 0.8) * aggK;
-    if (q.agg === 'sum') {
-      if (g.kind === 'time') {
-        if (q.group === 'month') v *= 30;
-      } else v *= days;
-      v *= mul;
-      if (g.kind === 'cat' && q.group !== 'lini') v /= Math.max(1, (g.cats || []).length / 2);
-      if (splits) v = (v / splits.length) * 1.3;
-    }
-    return fin(v);
+  const single = read(total);
+  return {
+    categories: g.kind === 'none' ? null : categories,
+    series: g.kind === 'none' ? [] : rows.map((r) => ({ name: r.name, values: r.tallies.map(read) })),
+    single,
+    spark,
+    delta: change(single, read(before), points),
   };
-
-  out.categories = cats;
-  out.series = splits
-    ? splits.map((sn, j) => ({ name: sn, values: cats.map((_, i) => cell(i, j + 1)) }))
-    : [{ name: m.label, values: cats.map((_, i) => cell(i, 0)) }];
-  const flat = out.series.flatMap((s) => s.values);
-  const sum = flat.reduce((a, b) => a + b, 0);
-  out.single = fin(q.agg === 'sum' || q.agg === 'count' ? sum : sum / flat.length);
-  const s0 = out.series[0].values;
-  out.spark = s0.length >= 4 ? s0.slice(-12) : s0.concat(s0, s0);
-  return out;
 }
 
 /** POST /v1/query, answered locally from sample data. */

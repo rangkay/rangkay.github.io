@@ -30,6 +30,7 @@ src/
     query.ts      normQ, splitsFor, autoTitle: validasi kalimat
     filters.ts    aturan penggabungan filter dan subjudul visual
     visuals.ts    recommend dan unsuitable
+    facts.ts      catatan data contoh per hari yang dihitung semua kartu
     engine.ts     query engine data contoh dengan kontrak POST /v1/query
     migrate.ts    migrasi skema v1 ke v2 dan pemuatan data tersimpan
     urlFilters.ts filter pembaca di URL

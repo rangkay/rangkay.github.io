@@ -40,6 +40,9 @@ export function palette(dark: boolean) {
   };
 }
 
+/** Above this many columns the gaps between heatmap cells would cover the cells themselves. */
+const HEAT_GAP_LIMIT = 60;
+
 function rgba(hex: string, a: number): string {
   const n = parseInt(hex.replace('#', ''), 16);
   return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
@@ -62,6 +65,8 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
   const s = d.series || [];
   const multi = s.length > 1;
   const single = d.single ?? 0;
+  // a line needs two points; a lone one ("tahun ini" on 1 January) is drawn as a dot
+  const lonePoint = cats.length === 1;
 
   const cat = (data: string[], extra: Opt = {}): Opt => ({
     type: 'category', data, axisTick: { show: false },
@@ -96,9 +101,9 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
       const col = o.color || p.series[0];
       return {
         animation: false, grid: { left: 0, right: 0, top: 3, bottom: 1 },
-        xAxis: { type: 'category', show: false, boundaryGap: false, data: d.spark.map((_, i) => i) },
+        xAxis: { type: 'category', show: false, boundaryGap: d.spark.length === 1, data: d.spark.map((_, i) => i) },
         yAxis: { type: 'value', show: false, scale: true },
-        series: [{ type: 'line', smooth: true, symbol: 'none', lineStyle: { width: 2, color: col }, areaStyle: { color: col, opacity: 0.14 }, data: d.spark }],
+        series: [{ type: 'line', smooth: true, symbol: d.spark.length === 1 ? 'circle' : 'none', symbolSize: 6, itemStyle: { color: col }, lineStyle: { width: 2, color: col }, areaStyle: { color: col, opacity: 0.14 }, data: d.spark }],
       };
     }
     case 'bar':
@@ -136,7 +141,7 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
     case 'line':
     case 'area': {
       const ser: Opt[] = s.map((se) => {
-        const x: Opt = { name: se.name, type: 'line', smooth: true, showSymbol: false, symbolSize: 7, lineStyle: { width: mini ? 1.8 : 2.4 }, data: se.values };
+        const x: Opt = { name: se.name, type: 'line', smooth: true, showSymbol: lonePoint, symbolSize: 7, lineStyle: { width: mini ? 1.8 : 2.4 }, data: se.values };
         if (type === 'area') {
           x.areaStyle = { opacity: multi ? 0.14 : 0.2 };
           if (multi) x.stack = 't';
@@ -151,7 +156,7 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
       }
       return X({
         tooltip: { ...tip, axisPointer: { type: 'line', lineStyle: { color: p.line } } },
-        xAxis: cat(cats, { boundaryGap: false }), yAxis: val(f.pct ? { scale: true } : {}), series: ser,
+        xAxis: cat(cats, { boundaryGap: lonePoint }), yAxis: val(f.pct ? { scale: true } : {}), series: ser,
       });
     }
     case 'waterfall': {
@@ -255,7 +260,7 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
           show: !mini, min: Math.min(...vals), max: Math.max(...vals), calculable: false, orient: 'horizontal', left: 'center', bottom: 0,
           itemWidth: 10, itemHeight: 110, textStyle: { color: p.muted, fontSize: 10 }, inRange: { color: [p.heatLo, p.series[0]] },
         },
-        series: [{ type: 'heatmap', data: hd, itemStyle: { borderColor: p.panel, borderWidth: 2, borderRadius: 5 } }],
+        series: [{ type: 'heatmap', data: hd, itemStyle: cats.length > HEAT_GAP_LIMIT ? {} : { borderColor: p.panel, borderWidth: 2, borderRadius: 5 } }],
       };
     }
     case 'boxplot':
@@ -316,6 +321,6 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
       };
     }
     default:
-      return X({ xAxis: cat(cats), yAxis: val(), series: [{ type: 'line', smooth: true, showSymbol: false, data: (s[0] || { values: [] }).values }] });
+      return X({ xAxis: cat(cats), yAxis: val(), series: [{ type: 'line', smooth: true, showSymbol: lonePoint, data: (s[0] || { values: [] }).values }] });
   }
 }

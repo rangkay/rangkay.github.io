@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { genData, monthLabels, ruleColor, ruleDefault, runQuery } from './engine';
+import { genData, ruleColor, ruleDefault, runQuery } from './engine';
 import { normQ } from './query';
 import { validQueries } from './testkit';
 import type { DashboardFilters } from './types';
@@ -58,9 +58,9 @@ describe('sample data follows the sentence', () => {
 
   it('grows totals with the period and shrinks them with filters', () => {
     const q = normQ({ measure: 'output', agg: 'sum', group: 'none' });
-    const month = genData(q, F).single!;
-    const year = genData(q, { ...F, period: 'y' }).single!;
-    const oneLine = genData(q, { period: 'd30', dims: [{ dim: 'lini', values: ['Lini 1'] }] }).single!;
+    const month = genData(q, F, { asOf: AS_OF }).single!;
+    const year = genData(q, { ...F, period: 'y' }, { asOf: AS_OF }).single!;
+    const oneLine = genData(q, { period: 'd30', dims: [{ dim: 'lini', values: ['Lini 1'] }] }, { asOf: AS_OF }).single!;
     expect(year).toBeGreaterThan(month * 5);
     expect(oneLine).toBeLessThan(month / 3);
   });
@@ -68,11 +68,6 @@ describe('sample data follows the sentence', () => {
   it('keeps percentages at or below 99.5', () => {
     const q = normQ({ measure: 'oee', agg: 'max', group: 'day' });
     genData(q, F).series[0].values.forEach((v) => expect(v).toBeLessThanOrEqual(99.5));
-  });
-
-  it('labels months ending at the as-of month', () => {
-    expect(monthLabels('y', AS_OF)).toEqual(['Okt', 'Nov', 'Des', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep']);
-    expect(monthLabels('q', AS_OF)).toEqual(['Jul', 'Agu', 'Sep']);
   });
 
   it('never lets a cross-highlight change a number: it dims, it does not filter', () => {
