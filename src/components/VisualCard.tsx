@@ -2,7 +2,7 @@ import { useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } 
 import type { CardResult } from '../core/engine';
 import { clamp } from '../core/format';
 import { subText } from '../core/filters';
-import { COLS, MAX_H, MIN_H, sizeLabel } from '../core/layout';
+import { COLS, MAX_H, MIN_H, savedSpan, sizeLabel } from '../core/layout';
 import { cardTitle } from '../core/query';
 import { MEASURES } from '../core/semantic';
 import type { Card, DashboardFilters } from '../core/types';
@@ -66,7 +66,7 @@ export function VisualCard(p: Props) {
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
       setLive(null);
-      if (cur.span !== card.span || cur.h !== card.h) resizeCard(card.id, cur.span, cur.h);
+      resizeCard(card.id, savedSpan(card.span, st.span, cur.span), cur.h);
     };
     window.addEventListener('pointermove', mv);
     window.addEventListener('pointerup', up);
@@ -86,7 +86,7 @@ export function VisualCard(p: Props) {
       const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key];
       if (!d) return;
       e.preventDefault();
-      resizeCard(card.id, clamp(p.span + d[0], p.minSpan, COLS), clamp(card.h + d[1], MIN_H, MAX_H));
+      resizeCard(card.id, savedSpan(card.span, p.span, clamp(p.span + d[0], p.minSpan, COLS)), clamp(card.h + d[1], MIN_H, MAX_H));
     } else if (e.key === 'ArrowLeft' && p.prevId) {
       e.preventDefault();
       moveCard(card.id, p.prevId, true);

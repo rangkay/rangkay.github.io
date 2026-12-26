@@ -74,6 +74,17 @@ describe('robustness', () => {
     expect(c.h).toBe(140);
   });
 
+  it('does not take built-in object names for a period or a dimension', () => {
+    const q = { ...V1_BOARD.cards[0].q, period: 'toString' };
+    const r = migrateBoard({
+      ...V1_BOARD,
+      filters: { period: 'constructor', dims: [{ dim: 'toString', values: ['x'] }, { dim: 'lini', values: ['Lini 1'] }] },
+      cards: [{ ...V1_BOARD.cards[0], q }],
+    })!;
+    expect(r.board.filters).toEqual({ period: 'd30', dims: [{ dim: 'lini', values: ['Lini 1'] }] });
+    expect(r.board.cards[0].q.period).toBe('dash');
+  });
+
   it('ignores garbage', () => {
     expect(migrateBoard(null)).toBeNull();
     expect(loadStored({ v: 2, boards: 'x' })).toBeNull();

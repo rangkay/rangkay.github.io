@@ -17,7 +17,7 @@ export interface Measure {
   dec?: boolean;
   def: Agg;
   aggs: Agg[];
-  /** sample-data baseline */
+  /** typical value of one sample record */
   base: number;
   src: string;
   icon: IconName;
@@ -53,12 +53,12 @@ const DEFECT = ['Goresan', 'Dimensi', 'Kontaminasi', 'Label', 'Retak', 'Warna'];
 const GUDANG = ['GD-A', 'GD-B', 'GD-C', 'GD-D'];
 
 export const MEASURES: Record<string, Measure> = {
-  output: { id: 'output', label: 'Output produksi', lower: 'output produksi', unit: 'unit', def: 'sum', aggs: ['sum', 'avg', 'max', 'min', 'count'], base: 1800, src: 'MES Produksi', icon: 'box', tone: 'blue', good: 'up' },
-  reject: { id: 'reject', label: 'Jumlah reject', lower: 'jumlah reject', unit: 'unit', def: 'sum', aggs: ['sum', 'avg', 'max', 'min', 'count'], base: 42, src: 'MES Produksi', icon: 'alert', tone: 'red', good: 'down' },
+  output: { id: 'output', label: 'Output produksi', lower: 'output produksi', unit: 'unit', def: 'sum', aggs: ['sum', 'avg', 'max', 'min', 'count'], base: 300, src: 'MES Produksi', icon: 'box', tone: 'blue', good: 'up' },
+  reject: { id: 'reject', label: 'Jumlah reject', lower: 'jumlah reject', unit: 'unit', def: 'sum', aggs: ['sum', 'avg', 'max', 'min', 'count'], base: 7, src: 'MES Produksi', icon: 'alert', tone: 'red', good: 'down' },
   oee: { id: 'oee', label: 'OEE', lower: 'OEE', unit: '%', pct: true, def: 'avg', aggs: ['avg', 'max', 'min'], base: 76, src: 'MES Produksi', icon: 'gauge', tone: 'green', good: 'up', target: 85 },
   reject_rate: { id: 'reject_rate', label: 'Tingkat reject', lower: 'tingkat reject', unit: '%', pct: true, def: 'avg', aggs: ['avg', 'max', 'min'], base: 2.4, src: 'QC Log', icon: 'alert', tone: 'red', good: 'down' },
-  defect: { id: 'defect', label: 'Qty defect', lower: 'qty defect', unit: 'pcs', def: 'sum', aggs: ['sum', 'avg', 'max', 'min', 'count'], base: 120, src: 'QC Log', icon: 'layers', tone: 'violet', good: 'down' },
-  pallet: { id: 'pallet', label: 'Pallet tersimpan', lower: 'pallet tersimpan', unit: 'pallet', def: 'sum', aggs: ['sum', 'avg', 'max', 'min'], base: 640, src: 'WMS Gudang', icon: 'box', tone: 'amber', good: 'up' },
+  defect: { id: 'defect', label: 'Qty defect', lower: 'qty defect', unit: 'pcs', def: 'sum', aggs: ['sum', 'avg', 'max', 'min', 'count'], base: 10, src: 'QC Log', icon: 'layers', tone: 'violet', good: 'down' },
+  pallet: { id: 'pallet', label: 'Pallet tersimpan', lower: 'pallet tersimpan', unit: 'pallet', def: 'sum', aggs: ['sum', 'avg', 'max', 'min'], base: 160, src: 'WMS Gudang', icon: 'box', tone: 'amber', good: 'up' },
   lead: { id: 'lead', label: 'Lead time', lower: 'lead time', unit: 'jam', dec: true, def: 'avg', aggs: ['avg', 'max', 'min'], base: 18, src: 'WMS Gudang', icon: 'clock', tone: 'violet', good: 'down' },
 };
 
@@ -80,7 +80,8 @@ export const PERIODS: Record<CardPeriod, string> = {
   dash: 'periode dashboard', d7: '7 hari terakhir', d30: '30 hari terakhir', q: 'kuartal ini', y: 'tahun ini',
 };
 export const DASH_PERIODS: [DashPeriod, string][] = [['d7', '7 hari terakhir'], ['d30', '30 hari terakhir'], ['q', 'kuartal ini'], ['y', 'tahun ini']];
-export const PERIOD_DAYS: Record<DashPeriod, number> = { d7: 7, d30: 30, q: 90, y: 365 };
+/** Length of rolling periods; null for calendar periods, which run from their first day to today. */
+export const PERIOD_DAYS: Record<DashPeriod, number | null> = { d7: 7, d30: 30, q: null, y: null };
 export const DEFAULT_PERIOD: DashPeriod = 'd30';
 
 export const DIMS: Record<string, Dimension> = {
@@ -96,8 +97,16 @@ export const SOURCES: Record<string, Source> = {
   'WMS Gudang': { groups: ['none', 'day', 'month', 'gudang'], splits: ['none'], dims: ['gudang'] },
 };
 
+/**
+ * True when `key` is one of the table's own entries. Use this instead of `in` for text that comes
+ * from a URL or from storage: `in` also accepts inherited names such as "toString".
+ */
+export function hasKey<T extends object>(table: T, key: unknown): key is Extract<keyof T, string> {
+  return typeof key === 'string' && Object.prototype.hasOwnProperty.call(table, key);
+}
+
 export function isKnownMeasure(id: string): boolean {
-  return Object.prototype.hasOwnProperty.call(MEASURES, id);
+  return hasKey(MEASURES, id);
 }
 
 export function sourceDims(measureId: string): string[] {

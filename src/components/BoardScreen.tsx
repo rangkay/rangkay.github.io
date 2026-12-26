@@ -5,7 +5,7 @@ import { runQuery } from '../core/engine';
 import { clock } from '../core/format';
 import { effSpan, minSpan } from '../core/layout';
 import { DASH_PERIODS, DEFAULT_PERIOD, DIMS, GROUPS, sourcesWithDim } from '../core/semantic';
-import { filtersToParams } from '../core/urlFilters';
+import { filtersToParams, mergeFilterChange } from '../core/urlFilters';
 import { CLICKABLE } from '../core/visuals';
 import type { Board, DashboardFilters, DashPeriod } from '../core/types';
 import { useActiveFilters, useCanEdit } from '../store/selectors';
@@ -131,22 +131,20 @@ export function BoardScreen({ board }: { board: Board }) {
   const vw = useViewportWidth();
   const cards = useMemo(() => pageCards(board), [board]);
 
-  // One request for every card on the page, like POST /v1/query.
+  // One request for every card on the page, like POST /v1/query. The cross-highlight stays out
+  // of it on purpose: it only dims marks and must never change a number.
   const results = useMemo(() => {
-    const res = runQuery({ dashboardFilters: filters, cards: cards.map((c) => ({ id: c.id, query: c.q })) }, { asOf: new Date(asOf), cross });
+    const res = runQuery({ dashboardFilters: filters, cards: cards.map((c) => ({ id: c.id, query: c.q })) }, { asOf: new Date(asOf) });
     return new Map(res.map((r) => [r.id, r]));
-  }, [cards, filters, cross, asOf]);
+  }, [cards, filters, asOf]);
 
   /** Editors change the dashboard defaults; readers keep their choice in the URL. */
   const changeFilters = useCallback((next: DashboardFilters) => {
     setCross(null);
-    if (canEdit) {
-      setDefaultFilters(next);
-      setParams({}, { replace: true });
-    } else {
-      setParams(filtersToParams(next, board.filters), { replace: true });
-    }
-  }, [canEdit, board.filters, setParams]);
+    const defaults = canEdit ? mergeFilterChange(board.filters, filters, next) : board.filters;
+    if (canEdit) setDefaultFilters(defaults);
+    setParams(filtersToParams(next, defaults), { replace: true });
+  }, [canEdit, board.filters, filters, setParams]);
 
   const resetFilters = useCallback(() => {
     changeFilters({ period: DEFAULT_PERIOD, dims: filters.dims.map((f) => ({ dim: f.dim, values: [] })) });
@@ -157,7 +155,7 @@ export function BoardScreen({ board }: { board: Board }) {
     setCross(c && c.value === name ? null : { group, value: name });
   }, []);
 
-  const mn = minSpan(gw);
+  const mn = minSpan(gw, vw);
   const showHint = !edit && cards.some((c) => CLICKABLE[c.type] && GROUPS[c.q.group]?.kind === 'cat');
 
   return (

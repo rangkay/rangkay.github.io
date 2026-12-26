@@ -16,5 +16,7 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     environment: 'node',
     testTimeout: 30000,
+    // Vitest blanks CSS by default; the contrast test reads the real tokens.
+    css: { include: [/tokens\.css/] },
   },
 });

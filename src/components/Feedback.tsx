@@ -1,20 +1,31 @@
 import { useEffect, useState } from 'react';
-import { dismissToast, undo, useStore } from '../store/store';
+import { useNavigate } from 'react-router';
+import { dismissToast, restoreDraft, undo, useStore, type Toast } from '../store/store';
 import { Icon, type IconName } from './Icon';
 
 /** Confirmation with an optional undo: about 5 s when undoable, 2.5 s otherwise. */
 export function ToastView() {
   const t = useStore((s) => s.toast);
+  const navigate = useNavigate();
   useEffect(() => {
     if (!t) return;
     const timer = setTimeout(() => dismissToast(t.id), t.undo ? 5200 : 2400);
     return () => clearTimeout(timer);
   }, [t]);
   if (!t) return null;
+  const takeBack = ({ id, draft }: Toast) => {
+    dismissToast(id);
+    if (!draft) {
+      undo();
+      return;
+    }
+    const goTo = restoreDraft(draft);
+    if (goTo) void navigate('/d/' + goTo);
+  };
   return (
     <div className="toast" role="status" aria-live="polite" key={t.id}>
       <span>{t.msg}</span>
-      {t.undo && <button type="button" onClick={() => { dismissToast(t.id); undo(); }}>Urungkan</button>}
+      {t.undo && <button type="button" onClick={() => takeBack(t)}>Urungkan</button>}
     </div>
   );
 }

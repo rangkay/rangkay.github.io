@@ -48,6 +48,36 @@ describe('every chart type renders every query', () => {
   });
 });
 
+describe('very short and very long periods', () => {
+  const series = (opt: Record<string, unknown>) => (opt.series as Record<string, unknown>[])[0];
+  const daily = validQueries().find((x) => x.measure === 'output' && x.group === 'day' && x.split === 'shift')!;
+  const data = (asOf: Date) => genData(daily, { ...F, period: 'y' }, { asOf });
+
+  it('draws a dot when the period holds a single day', () => {
+    const newYear = data(new Date(2027, 0, 1));
+    (['line', 'area'] as const).forEach((t) => expect(series(buildOption(t, newYear, daily, { dark: false })).showSymbol).toBe(true));
+    expect(series(buildOption('spark', newYear, daily, { dark: false })).symbol).toBe('circle');
+    expect(series(buildOption('line', data(AS_OF), daily, { dark: false })).showSymbol).toBe(false);
+  });
+
+  it('drops the heatmap gaps when a year of days would hide the cells', () => {
+    expect(series(buildOption('heat', data(AS_OF), daily, { dark: false })).itemStyle).toEqual({});
+    expect(series(buildOption('heat', genData(daily, F, { asOf: AS_OF }), daily, { dark: false })).itemStyle).toMatchObject({ borderWidth: 2 });
+  });
+});
+
+describe('box plot', () => {
+  it('draws the spread of the records and names each number', () => {
+    const q = validQueries().find((x) => x.measure === 'output' && x.agg === 'count' && x.group === 'lini' && x.split === 'none')!;
+    const d = genData(q, F, { asOf: AS_OF });
+    const opt = buildOption('boxplot', d, q, { dark: false });
+    expect((opt.series as { data: unknown }[])[0].data).toEqual(d.spread);
+    const tip = opt.tooltip.formatter({ dataIndex: 1 });
+    expect(tip).toContain('Lini 2, nilai per catatan');
+    expect(tip).toMatch(/Median: [\d.,]+ unit/);
+  });
+});
+
 describe('cross-highlight', () => {
   it('dims every bar except the highlighted category', () => {
     const q = validQueries().find((x) => x.measure === 'output' && x.agg === 'sum' && x.group === 'lini' && x.split === 'none')!;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { genData, monthLabels, ruleColor, ruleDefault, runQuery } from './engine';
+import { genData, ruleColor, ruleDefault, ruleInk, runQuery } from './engine';
 import { normQ } from './query';
 import { validQueries } from './testkit';
 import type { DashboardFilters } from './types';
@@ -58,9 +58,9 @@ describe('sample data follows the sentence', () => {
 
   it('grows totals with the period and shrinks them with filters', () => {
     const q = normQ({ measure: 'output', agg: 'sum', group: 'none' });
-    const month = genData(q, F).single!;
-    const year = genData(q, { ...F, period: 'y' }).single!;
-    const oneLine = genData(q, { period: 'd30', dims: [{ dim: 'lini', values: ['Lini 1'] }] }).single!;
+    const month = genData(q, F, { asOf: AS_OF }).single!;
+    const year = genData(q, { ...F, period: 'y' }, { asOf: AS_OF }).single!;
+    const oneLine = genData(q, { period: 'd30', dims: [{ dim: 'lini', values: ['Lini 1'] }] }, { asOf: AS_OF }).single!;
     expect(year).toBeGreaterThan(month * 5);
     expect(oneLine).toBeLessThan(month / 3);
   });
@@ -70,16 +70,11 @@ describe('sample data follows the sentence', () => {
     genData(q, F).series[0].values.forEach((v) => expect(v).toBeLessThanOrEqual(99.5));
   });
 
-  it('labels months ending at the as-of month', () => {
-    expect(monthLabels('y', AS_OF)).toEqual(['Okt', 'Nov', 'Des', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep']);
-    expect(monthLabels('q', AS_OF)).toEqual(['Jul', 'Agu', 'Sep']);
-  });
-
-  it('dims the rest of the board when another card is cross-highlighted', () => {
-    const q = normQ({ measure: 'output', agg: 'sum', group: 'none' });
-    const plain = genData(q, F).single!;
-    const crossed = genData(q, F, { cross: { group: 'lini', value: 'Lini 2' } }).single!;
-    expect(crossed).toBeLessThan(plain);
+  it('never lets a cross-highlight change a number: it dims, it does not filter', () => {
+    const withCross = { asOf: AS_OF, cross: { group: 'lini', value: 'Lini 2' } };
+    validQueries().forEach((q) => {
+      expect(genData(q, F, withCross)).toEqual(genData(q, F, { asOf: AS_OF }));
+    });
   });
 });
 
@@ -89,6 +84,15 @@ describe('colour rules', () => {
     expect(ruleColor(80, { op: 'lt', value: 75, tone: 'danger' })).toBeNull();
     expect(ruleColor(4, { op: 'gt', value: 3, tone: 'warn' })).toBe('#F59E0B');
     expect(ruleColor(4, null)).toBeNull();
+  });
+
+  it('writes text in the darker shade, or the lighter one on dark, at the same threshold', () => {
+    const rule = { op: 'lt', value: 75, tone: 'danger' } as const;
+    expect(ruleInk(70, rule, false)).toBe('#B91C1C');
+    expect(ruleInk(70, rule, true)).toBe('#F87171');
+    expect(ruleInk(75, rule, false)).toBeNull();
+    expect(ruleInk(null, rule, false)).toBeNull();
+    expect(ruleInk(70, null, false)).toBeNull();
   });
 
   it('defaults to the target for percentages', () => {

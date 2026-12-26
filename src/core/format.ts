@@ -26,12 +26,6 @@ export function hash(s: string): number {
   return h >>> 0;
 }
 
-/** Deterministic pseudo-random number in [0,1) for a seed and index. */
-export function rnd(seed: number, i: number): number {
-  const x = Math.sin((seed % 100000) * 0.731 + i * 12.9898) * 43758.5453;
-  return x - Math.floor(x);
-}
-
 export function nf(v: number, d: number): string {
   return Number(v).toLocaleString('id-ID', { maximumFractionDigits: d, minimumFractionDigits: 0 });
 }
@@ -61,6 +55,12 @@ export function compact(v: number): string {
 
 export function fmtDelta(d: number, f: NumFormat): string {
   return nf(Math.abs(d), 1) + (f.pct ? ' poin' : '%');
+}
+
+/** CSS class for a change: "up" is good news for this measure, "down" is bad news. */
+export function deltaTone(q: Query, d: number): 'up' | 'down' {
+  const good = MEASURES[q.measure]?.good === 'up' ? d >= 0 : d <= 0;
+  return good ? 'up' : 'down';
 }
 
 export function ago(ts: number, now = Date.now()): string {

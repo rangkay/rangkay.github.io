@@ -33,18 +33,26 @@ export function fitHeight(type: VisualType, h: number): number {
   return h;
 }
 
-/** Smallest span that still gives MIN_PX at the given grid width. */
-export function minSpan(gridWidth: number): number {
+/** Smallest span allowed on this screen: enough for MIN_PX, or the whole row on a phone. */
+export function minSpan(gridWidth: number, viewportWidth: number): number {
+  if (viewportWidth < FULL_WIDTH_BELOW) return COLS;
   if (!gridWidth) return 2;
   const colW = (gridWidth + GAP) / COLS;
   return clamp(Math.ceil((MIN_PX + GAP) / colW), 2, COLS);
 }
 
 export function effSpan(span: number, gridWidth: number, viewportWidth: number): number {
-  if (viewportWidth < FULL_WIDTH_BELOW) return COLS;
-  return clamp(span, minSpan(gridWidth), COLS);
+  return clamp(span, minSpan(gridWidth, viewportWidth), COLS);
+}
+
+/**
+ * Width to save after a resize. A small screen can show a visual wider than it was designed, so
+ * the saved width only changes when the user really changed the width on screen.
+ */
+export function savedSpan(saved: number, shown: number, next: number): number {
+  return next === shown ? saved : next;
 }
 
 export function sizeLabel(c: Pick<Card, 'span' | 'h'>, min: number): string {
-  return (c.span === COLS ? 'Lebar penuh' : c.span + ' dari 12 kolom') + ', tinggi ' + c.h + ' px' + (c.span === min ? ' (terkecil)' : '');
+  return (c.span === COLS ? 'Lebar penuh' : c.span + ' dari 12 kolom') + ', tinggi ' + c.h + ' px' + (c.span === min && min < COLS ? ' (terkecil)' : '');
 }

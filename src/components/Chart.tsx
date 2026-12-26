@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { echarts } from '../charts/echarts';
+import { chartFont, watchFont } from '../charts/font';
 import { buildOption, type ChartKind } from '../charts/options';
 import type { ResultData } from '../core/engine';
 import type { Query } from '../core/types';
@@ -35,6 +36,8 @@ export function Chart({ kind, data, q, mini, color, highlight, onPick, label }: 
   const pick = useRef(onPick);
   const [visible, setVisible] = useState(false);
   const dark = useStore((s) => s.dark);
+  const font = useSyncExternalStore(watchFont, chartFont, chartFont);
+  const drawnFont = useRef(font);
 
   useEffect(() => {
     pick.current = onPick;
@@ -89,8 +92,11 @@ export function Chart({ kind, data, q, mini, color, highlight, onPick, label }: 
   useEffect(() => {
     const chart = inst.current;
     if (!chart) return;
-    chart.setOption(buildOption(kind, data, q, { dark, mini, color, highlight, animate: !mini && !reducedMotion() }), { notMerge: true });
-  }, [visible, kind, data, q, dark, mini, color, highlight]);
+    // The web font arriving only swaps the letters; replaying the entry animation would look like new data.
+    const swap = drawnFont.current !== font;
+    drawnFont.current = font;
+    chart.setOption(buildOption(kind, data, q, { dark, mini, color, highlight, font, animate: !mini && !swap && !reducedMotion() }), { notMerge: true });
+  }, [visible, kind, data, q, dark, mini, color, highlight, font]);
 
   return <div ref={el} className="chart" role="img" aria-label={label} />;
 }

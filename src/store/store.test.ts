@@ -3,8 +3,8 @@ import { mkBoard, mkCard } from '../core/board';
 import { MAX_CARDS_PER_PAGE } from '../core/layout';
 import {
   __reset, addFilterDim, addPage, addStarter, applyStarter, closeComposer, commitComposer, createBoard, currentBoard, deleteCard, deletePage,
-  duplicateCard, moveCard, openBoard, openComposer, openNewBoard, pickTemplate, redo, removeFilterDim, resizeCard, setComposerTitle,
-  setComposerType, setDefaultFilters, setMode, setQ, setRole, undo, useStore,
+  duplicateCard, moveCard, openBoard, openComposer, openNewBoard, pickTemplate, redo, removeFilterDim, resizeCard, restoreDraft, setComposerTitle,
+  setComposerType, setDefaultFilters, setMode, setQ, setRole, toggleAllTypes, undo, useStore,
 } from './store';
 
 function setup() {
@@ -48,10 +48,88 @@ describe('history', () => {
     expect(board().filters.dims.map((d) => d.dim)).toEqual(['lini']);
   });
 
-  it('changing default filter values is not an undo step', () => {
+  it('refuses a filter on an unknown dimension, also one named like a built-in', () => {
+    addFilterDim('toString');
+    addFilterDim('entah');
+    expect(board().filters.dims.map((d) => d.dim)).toEqual(['lini']);
+  });
+
+  it('undoes a change of the default filters on its own, before the change made earlier', () => {
+    const id = board().cards[0].id;
+    deleteCard(id);
     setDefaultFilters({ period: 'd7', dims: [{ dim: 'lini', values: ['Lini 2'] }] });
-    expect(board().filters.period).toBe('d7');
+    undo();
+    expect(board().filters).toEqual({ period: 'd30', dims: [{ dim: 'lini', values: [] }] });
+    expect(board().cards.some((c) => c.id === id)).toBe(false);
+    undo();
+    expect(board().cards[0].id).toBe(id);
+  });
+
+  it('does not record a filter choice that changes nothing', () => {
+    setDefaultFilters({ period: 'd30', dims: [{ dim: 'lini', values: [] }] });
     expect(useStore.getState().undo).toHaveLength(0);
+    expect(useStore.getState().toast).toBeNull();
+  });
+
+  it('says so in view mode, where there is no undo button', () => {
+    setDefaultFilters({ period: 'q', dims: [{ dim: 'lini', values: [] }] });
+    expect(useStore.getState().toast).toBeNull();
+    setMode('view');
+    setDefaultFilters({ period: 'd7', dims: [{ dim: 'lini', values: [] }] });
+    expect(useStore.getState().toast).toMatchObject({ msg: 'Filter bawaan dashboard diubah', undo: true });
+    undo();
+    expect(board().filters.period).toBe('q');
+  });
+});
+
+describe('"Urungkan" in the toast', () => {
+  it('still works after leaving the board', () => {
+    const b = setup();
+    const id = b.cards[0].id;
+    deleteCard(id);
+    openBoard(null);
+    expect(useStore.getState().toast?.undo).toBe(true);
+    undo();
+    expect(useStore.getState().boards[0].cards[0].id).toBe(id);
+    openBoard(b.id);
+    redo();
+    expect(board().cards.some((c) => c.id === id)).toBe(false);
+  });
+
+  it('goes away when another board opens, and that board is left alone', () => {
+    const b = setup();
+    const other = mkBoard('Lain', 'wms');
+    useStore.setState((s) => ({ boards: [...s.boards, other] }));
+    deleteCard(b.cards[0].id);
+    openBoard(null);
+    openBoard(other.id);
+    expect(useStore.getState().toast).toBeNull();
+    undo();
+    expect(board()).toEqual(other);
+    expect(useStore.getState().boards[0].cards).toHaveLength(b.cards.length - 1);
+  });
+
+  it('goes away after a newer change, so it cannot undo the wrong one', () => {
+    setup();
+    deleteCard(board().cards[0].id);
+    resizeCard(board().cards[0].id, 7, 300);
+    expect(useStore.getState().toast).toBeNull();
+  });
+
+  it('goes away when the editor becomes a reader', () => {
+    setup();
+    deleteCard(board().cards[0].id);
+    setRole('viewer');
+    expect(useStore.getState().toast).toBeNull();
+  });
+
+  it('does not touch a board that became read-only', () => {
+    const b = setup();
+    deleteCard(b.cards[0].id);
+    openBoard(null);
+    useStore.setState({ readOnly: [b.id] });
+    undo();
+    expect(useStore.getState().boards[0].cards).toHaveLength(b.cards.length - 1);
   });
 });
 
@@ -136,6 +214,65 @@ describe('composer', () => {
     setQ('measure', 'lead');
     closeComposer();
     expect(JSON.stringify(board())).toBe(snap);
+  });
+});
+
+describe('a composer closed without saving', () => {
+  beforeEach(setup);
+  const toastNow = () => useStore.getState().toast;
+  const composer = () => useStore.getState().composer;
+
+  it('offers to bring the filled in visual back', () => {
+    openComposer(board().cards[0].id);
+    setQ('measure', 'lead');
+    setComposerTitle('Judul saya');
+    const draft = composer();
+    closeComposer();
+    expect(toastNow()).toMatchObject({ msg: 'Isian visual dibuang', undo: true });
+    expect(restoreDraft(toastNow()!.draft!)).toBeNull();
+    expect(composer()).toEqual(draft);
+  });
+
+  it('says nothing when nothing was changed, also when a change was put back', () => {
+    openComposer(null);
+    closeComposer();
+    expect(toastNow()).toBeNull();
+    const { group } = board().cards[0].q;
+    openComposer(board().cards[0].id);
+    toggleAllTypes();
+    setQ('period', 'y');
+    setQ('period', 'dash');
+    expect(composer()!.q.group).toBe(group);
+    closeComposer();
+    expect(toastNow()).toBeNull();
+  });
+
+  it('saving is not discarding', () => {
+    openComposer(null);
+    setQ('measure', 'lead');
+    commitComposer();
+    expect(toastNow()?.draft).toBeUndefined();
+  });
+
+  it('comes back after leaving the board', () => {
+    const { id } = board();
+    openComposer(null);
+    setQ('measure', 'lead');
+    openBoard(null);
+    expect(toastNow()?.msg).toBe('Isian visual dibuang');
+    expect(restoreDraft(toastNow()!.draft!)).toBe(id);
+    expect(composer()).toBeNull();
+    openBoard(id);
+    expect(composer()!.q.measure).toBe('lead');
+    expect(useStore.getState()).toMatchObject({ mode: 'edit', pendingDraft: null });
+  });
+
+  it('is not offered any more once another visual is being edited', () => {
+    openComposer(null);
+    setQ('measure', 'lead');
+    closeComposer();
+    openComposer(board().cards[0].id);
+    expect(toastNow()).toBeNull();
   });
 });
 

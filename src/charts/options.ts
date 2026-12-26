@@ -3,8 +3,8 @@
  * and the server-side render tests, in light and dark themes.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any -- ECharts option objects are deeply dynamic */
-import { compact, fm, fmtNum, hash, niceMax, rnd } from '../core/format';
-import { ruleColor, type ResultData } from '../core/engine';
+import { compact, fm, fmtNum, niceMax } from '../core/format';
+import { ruleColor, ruleInk, type ResultData } from '../core/engine';
 import { MEASURES } from '../core/semantic';
 import { SINGLE } from '../core/visuals';
 import type { Query, VisualType } from '../core/types';
@@ -20,15 +20,20 @@ export interface ChartOpts {
   highlight?: string | null;
   /** spark line colour */
   color?: string;
+  /** font stack for canvas text; see charts/font.ts */
+  font?: string;
 }
 
 /** Canvas text needs its own fallbacks: without them a missing web font turns into serif. */
-export const FONT = "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+export const FALLBACK_FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+export const FONT = "'Plus Jakarta Sans', " + FALLBACK_FONT;
 
 export function palette(dark: boolean) {
   return {
     ink: dark ? '#F1F5F9' : '#0F172A',
-    muted: dark ? '#94A3B8' : '#64748B',
+    muted: dark ? '#94A3B8' : '#566479',
+    /** labels written on a series colour; white fails on amber, green and cyan */
+    onSeries: '#020617',
     line: dark ? 'rgba(255,255,255,.08)' : 'rgba(15,23,42,.08)',
     panel: dark ? '#111827' : '#FFFFFF',
     track: dark ? 'rgba(255,255,255,.08)' : '#EAEFF7',
@@ -40,6 +45,9 @@ export function palette(dark: boolean) {
   };
 }
 
+/** Above this many columns the gaps between heatmap cells would cover the cells themselves. */
+const HEAT_GAP_LIMIT = 60;
+
 function rgba(hex: string, a: number): string {
   const n = parseInt(hex.replace('#', ''), 16);
   return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
@@ -47,6 +55,7 @@ function rgba(hex: string, a: number): string {
 
 export function buildOption(type: ChartKind, data: ResultData, q: Query, o: ChartOpts): Opt {
   const p = palette(o.dark);
+  const font = o.font ?? FONT;
   const f = fm(q);
   const m = MEASURES[q.measure];
   const label = m ? m.label : q.measure;
@@ -62,6 +71,8 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
   const s = d.series || [];
   const multi = s.length > 1;
   const single = d.single ?? 0;
+  // a line needs two points; a lone one ("tahun ini" on 1 January) is drawn as a dot
+  const lonePoint = cats.length === 1;
 
   const cat = (data: string[], extra: Opt = {}): Opt => ({
     type: 'category', data, axisTick: { show: false },
@@ -76,7 +87,7 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
   });
   const tip: Opt = {
     show: !mini, trigger: 'axis', confine: true, valueFormatter: fmt, backgroundColor: p.tip, borderColor: p.line,
-    textStyle: { color: p.ink, fontSize: 12, fontFamily: FONT }, axisPointer: { type: 'shadow', shadowStyle: { color: p.line } },
+    textStyle: { color: p.ink, fontSize: 12, fontFamily: font }, axisPointer: { type: 'shadow', shadowStyle: { color: p.line } },
   };
   const itemTip = (): Opt => ({ ...tip, trigger: 'item' });
   const legend: Opt = {
@@ -86,7 +97,7 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
   const grid: Opt = { left: 2, right: mini ? 2 : 10, top: mini ? 6 : 14, bottom: mini ? 2 : multi ? 32 : 2, containLabel: !mini };
   const base: Opt = {
     color: p.series, animation: o.animate !== false, animationDuration: 520, animationEasing: 'cubicOut',
-    textStyle: { fontFamily: FONT, fontSize: 11, color: p.muted }, tooltip: tip, grid, legend,
+    textStyle: { fontFamily: font, fontSize: 11, color: p.muted }, tooltip: tip, grid, legend,
   };
   const X = (obj: Opt): Opt => ({ ...base, ...obj });
   const dim = (vals: number[]) => vals.map((v, i) => (hl && cats[i] !== hl ? { value: v, itemStyle: { opacity: 0.22 } } : v));
@@ -96,9 +107,9 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
       const col = o.color || p.series[0];
       return {
         animation: false, grid: { left: 0, right: 0, top: 3, bottom: 1 },
-        xAxis: { type: 'category', show: false, boundaryGap: false, data: d.spark.map((_, i) => i) },
+        xAxis: { type: 'category', show: false, boundaryGap: d.spark.length === 1, data: d.spark.map((_, i) => i) },
         yAxis: { type: 'value', show: false, scale: true },
-        series: [{ type: 'line', smooth: true, symbol: 'none', lineStyle: { width: 2, color: col }, areaStyle: { color: col, opacity: 0.14 }, data: d.spark }],
+        series: [{ type: 'line', smooth: true, symbol: d.spark.length === 1 ? 'circle' : 'none', symbolSize: 6, itemStyle: { color: col }, lineStyle: { width: 2, color: col }, areaStyle: { color: col, opacity: 0.14 }, data: d.spark }],
       };
     }
     case 'bar':
@@ -136,7 +147,7 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
     case 'line':
     case 'area': {
       const ser: Opt[] = s.map((se) => {
-        const x: Opt = { name: se.name, type: 'line', smooth: true, showSymbol: false, symbolSize: 7, lineStyle: { width: mini ? 1.8 : 2.4 }, data: se.values };
+        const x: Opt = { name: se.name, type: 'line', smooth: true, showSymbol: lonePoint, symbolSize: 7, lineStyle: { width: mini ? 1.8 : 2.4 }, data: se.values };
         if (type === 'area') {
           x.areaStyle = { opacity: multi ? 0.14 : 0.2 };
           if (multi) x.stack = 't';
@@ -151,7 +162,7 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
       }
       return X({
         tooltip: { ...tip, axisPointer: { type: 'line', lineStyle: { color: p.line } } },
-        xAxis: cat(cats, { boundaryGap: false }), yAxis: val(f.pct ? { scale: true } : {}), series: ser,
+        xAxis: cat(cats, { boundaryGap: lonePoint }), yAxis: val(f.pct ? { scale: true } : {}), series: ser,
       });
     }
     case 'waterfall': {
@@ -182,6 +193,13 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
     case 'treemap':
     case 'funnel': {
       const items = cats.map((c, i) => ({ name: c, value: s[0].values[i], itemStyle: { color: p.series[i % p.series.length], opacity: hl && c !== hl ? 0.22 : 1 } }));
+      // Labels sit on the fill here. Dim through the fill colour, not opacity: ECharts fades the label along with
+      // opacity, and a treemap fades only the label. A dimmed fill shows mostly the panel, so its label uses the ink.
+      const labelled = cats.map((c, i) => {
+        const dim = !!hl && c !== hl;
+        const fill = p.series[i % p.series.length];
+        return { name: c, value: s[0].values[i], itemStyle: { color: dim ? rgba(fill, 0.22) : fill }, label: { color: dim ? p.ink : p.onSeries } };
+      });
       const common: Opt = { color: p.series, animation: o.animate !== false, textStyle: base.textStyle, tooltip: itemTip() };
       if (type === 'treemap') {
         return {
@@ -189,7 +207,7 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
           series: [{
             type: 'treemap', roam: false, nodeClick: false, breadcrumb: { show: false }, left: 0, right: 0, top: 0, bottom: 0,
             itemStyle: { borderColor: p.panel, borderWidth: 2, gapWidth: 2, borderRadius: 8 },
-            label: { show: !mini, fontSize: 12, fontWeight: 700, color: '#fff' }, upperLabel: { show: false }, data: items,
+            label: { show: !mini, fontSize: 12, fontWeight: 700 }, upperLabel: { show: false }, data: labelled,
           }],
         };
       }
@@ -199,7 +217,7 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
           series: [{
             type: 'funnel', sort: 'descending', left: mini ? '4%' : '10%', right: mini ? '4%' : '10%', top: mini ? 2 : 6, bottom: mini ? 2 : 6,
             gap: 3, minSize: '22%', itemStyle: { borderColor: p.panel, borderWidth: 1 },
-            label: { show: !mini, position: 'inside', color: '#fff', fontSize: 11, fontWeight: 700 }, data: items,
+            label: { show: !mini, position: 'inside', fontSize: 11, fontWeight: 700 }, data: labelled,
           }],
         };
       }
@@ -255,21 +273,25 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
           show: !mini, min: Math.min(...vals), max: Math.max(...vals), calculable: false, orient: 'horizontal', left: 'center', bottom: 0,
           itemWidth: 10, itemHeight: 110, textStyle: { color: p.muted, fontSize: 10 }, inRange: { color: [p.heatLo, p.series[0]] },
         },
-        series: [{ type: 'heatmap', data: hd, itemStyle: { borderColor: p.panel, borderWidth: 2, borderRadius: 5 } }],
+        series: [{ type: 'heatmap', data: hd, itemStyle: cats.length > HEAT_GAP_LIMIT ? {} : { borderColor: p.panel, borderWidth: 2, borderRadius: 5 } }],
       };
     }
-    case 'boxplot':
+    case 'boxplot': {
+      // boxes describe single records, so they keep the measure's own unit even when the sentence counts records
+      const rf = fm({ ...q, agg: 'avg' });
+      const names = ['Terendah', 'Kuartil bawah', 'Median', 'Kuartil atas', 'Tertinggi'];
       return X({
-        tooltip: { ...itemTip(), valueFormatter: undefined }, xAxis: cat(cats), yAxis: val(),
+        tooltip: {
+          ...itemTip(), valueFormatter: undefined,
+          formatter: (pp: any) => [cats[pp.dataIndex] + ', nilai per catatan', ...names.map((n, i) => n + ': ' + fmtNum(d.spread[pp.dataIndex][i], rf))].join('<br>'),
+        },
+        xAxis: cat(cats), yAxis: val({ scale: true, axisLabel: { show: !mini, color: p.muted, fontSize: 11, formatter: (v: number) => compact(v) + (rf.pct ? '%' : '') } }),
         series: [{
           type: 'boxplot', boxWidth: mini ? [4, 10] : [8, 30],
-          itemStyle: { color: rgba(p.series[0], 0.18), borderColor: p.series[0], borderWidth: 1.6 },
-          data: s[0].values.map((v, i) => {
-            const k = 0.06 + rnd(hash(q.measure + i), i) * 0.16;
-            return [v * (1 - 2 * k), v * (1 - k), v, v * (1 + k * 0.8), v * (1 + k * 1.8)].map((x) => Math.round(x * 10) / 10);
-          }),
+          itemStyle: { color: rgba(p.series[0], 0.18), borderColor: p.series[0], borderWidth: 1.6 }, data: d.spread,
         }],
       });
+    }
     case 'gauge': {
       const gmax = f.pct ? (m && m.base > 20 ? 100 : Math.ceil((m?.base ?? 10) * 3)) : niceMax(single * 1.3);
       const gc = ruleColor(single, q.rule) || p.series[0];
@@ -280,9 +302,9 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
           progress: { show: true, width: mini ? 9 : 16, roundCap: true, itemStyle: { color: gc } },
           axisLine: { roundCap: true, lineStyle: { width: mini ? 9 : 16, color: [[1, p.track]] } },
           pointer: { show: false }, axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false }, anchor: { show: false },
-          title: { show: !mini, offsetCenter: [0, '36%'], color: p.muted, fontSize: 12, fontFamily: FONT },
+          title: { show: !mini, offsetCenter: [0, '36%'], color: p.muted, fontSize: 12, fontFamily: font },
           detail: {
-            valueAnimation: true, offsetCenter: [0, mini ? '2%' : '-4%'], fontSize: mini ? 17 : 30, fontWeight: 800, fontFamily: FONT, color: p.ink,
+            valueAnimation: true, offsetCenter: [0, mini ? '2%' : '-4%'], fontSize: mini ? 17 : 30, fontWeight: 800, fontFamily: font, color: p.ink,
             formatter: (v: number) => fmtNum(v, f, true),
           },
           data: [{ value: single, name: 'dari maksimum ' + compact(gmax) + (f.pct ? '%' : '') }],
@@ -306,16 +328,16 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
       });
     }
     case 'bignum': {
-      const rc = ruleColor(single, q.rule);
+      const rc = ruleInk(single, q.rule, o.dark);
       return {
         animation: false,
         graphic: [
-          { type: 'text', left: 'center', top: mini ? '26%' : '28%', style: { text: fmtNum(single, f, true), font: '800 ' + (mini ? 24 : 46) + 'px ' + FONT, fill: rc || p.ink } },
-          { type: 'text', left: 'center', top: '66%', style: { text: f.pct ? 'persen' : f.unit, font: '600 ' + (mini ? 11 : 14) + 'px ' + FONT, fill: p.muted } },
+          { type: 'text', left: 'center', top: mini ? '26%' : '28%', style: { text: fmtNum(single, f, true), font: '800 ' + (mini ? 24 : 46) + 'px ' + font, fill: rc || p.ink } },
+          { type: 'text', left: 'center', top: '66%', style: { text: f.pct ? 'persen' : f.unit, font: '600 ' + (mini ? 11 : 14) + 'px ' + font, fill: p.muted } },
         ],
       };
     }
     default:
-      return X({ xAxis: cat(cats), yAxis: val(), series: [{ type: 'line', smooth: true, showSymbol: false, data: (s[0] || { values: [] }).values }] });
+      return X({ xAxis: cat(cats), yAxis: val(), series: [{ type: 'line', smooth: true, showSymbol: lonePoint, data: (s[0] || { values: [] }).values }] });
   }
 }

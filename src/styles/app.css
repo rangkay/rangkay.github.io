@@ -93,7 +93,7 @@ button{cursor:pointer}
 .bbody{padding:12px 16px 16px;display:flex;flex-direction:column;gap:6px}
 .bname{font-weight:800;font-size:15px;letter-spacing:-.015em}
 .bmeta{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);flex-wrap:wrap}
-.tag{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--t) 16%,transparent);color:var(--t)}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--t) 16%,transparent);color:color-mix(in srgb,var(--t) 50%,var(--ink))}
 .bcard.new{align-items:center;justify-content:center;gap:6px;min-height:196px;border:1.5px dashed var(--line-2);background:transparent;box-shadow:none;color:var(--muted);backdrop-filter:none;-webkit-backdrop-filter:none}
 .bcard.new .ic{width:22px;height:22px;color:var(--accent)}
 .bcard.new b{color:var(--ink);font-size:14px}
@@ -114,7 +114,7 @@ button{cursor:pointer}
 .page:hover{color:var(--ink);background:var(--soft)}
 .page.on{background:var(--glass-strong);border-color:var(--line);color:var(--ink);box-shadow:var(--shadow)}
 .page .x{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;color:var(--muted)}
-.page .x:hover{background:var(--soft);color:var(--danger)}
+.page .x:hover{background:var(--soft);color:var(--danger-ink)}
 .page .x .ic{width:11px;height:11px}
 .page.drop{outline:2px dashed var(--accent)}
 .page-input{height:32px;width:150px;border-radius:10px;border:1px solid var(--accent);padding:0 10px;font-weight:700;font-size:13px;background:var(--panel);outline:none}
@@ -142,7 +142,7 @@ button{cursor:pointer}
 .card-w:hover .card-tools,.card-w.sel .card-tools,.card-w:focus-within .card-tools{opacity:1;transform:none;pointer-events:auto}
 .tool{display:inline-flex;align-items:center;gap:5px;height:28px;min-width:28px;padding:0 9px;border:0;border-radius:9px;background:transparent;color:var(--ink-2);font-weight:700;font-size:12px;justify-content:center}
 .tool:hover{background:var(--soft);color:var(--accent-ink)}
-.tool.danger:hover{color:var(--danger)}
+.tool.danger:hover{color:var(--danger-ink)}
 .tool .ic{width:14px;height:14px}
 .handle{position:absolute;z-index:3;opacity:0;touch-action:none;transition:opacity .15s}
 .card-w:hover .handle,.card-w.sel .handle,.card-w.resizing .handle{opacity:1}
@@ -172,7 +172,7 @@ button{cursor:pointer}
 .kpi-val{font-size:30px;font-weight:800;letter-spacing:-.035em;line-height:1.05;font-variant-numeric:tabular-nums}
 .kpi-val .unit{font-size:14px;font-weight:600;color:var(--muted);margin-left:6px;letter-spacing:0}
 .delta{font-size:12.5px;font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.delta.up{color:var(--success)}.delta.down{color:var(--danger)}
+.delta.up{color:var(--success-ink)}.delta.down{color:var(--danger-ink)}
 .delta span{color:var(--muted);font-weight:500}
 .kpi-spark{height:30px;margin-top:4px;min-height:0}
 .tbl-wrap{height:100%;overflow:auto;border-radius:12px}
@@ -292,7 +292,7 @@ button{cursor:pointer}
 .fwrap{position:relative;display:inline-flex;align-items:center;gap:2px}
 .pillbtn{cursor:pointer;font-weight:700;font-size:13px;text-align:left}
 .fx{border:0;background:transparent;color:var(--muted);width:22px;height:22px;border-radius:50%;display:grid;place-items:center;padding:0}
-.fx:hover{background:var(--soft);color:var(--danger)}
+.fx:hover{background:var(--soft);color:var(--danger-ink)}
 .fx .ic{width:11px;height:11px}
 .btn.sm{height:32px;padding:0 12px;font-size:12.5px;border-radius:10px}
 .btn.sm .ic{width:13px;height:13px}
@@ -344,7 +344,7 @@ button{cursor:pointer}
 .asof .dotc{width:7px;height:7px}
 .banner{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-radius:16px;font-size:13px;font-weight:600;background:rgba(245,158,11,.12);color:var(--warn-ink);border:1px solid rgba(245,158,11,.35)}
 .banner .ic{color:var(--warn)}
-.empty-chart.err b{color:var(--danger)}
+.empty-chart.err b{color:var(--danger-ink)}
 .card-w.errored{border-color:rgba(239,68,68,.35)}
 .demo-note{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:var(--muted);margin:0}
 .demo-note .ic{width:14px;height:14px;margin-top:2px;color:var(--accent)}

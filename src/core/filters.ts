@@ -6,7 +6,7 @@
  *  4. row-level access is applied last and can only narrow (see `applyRowAccess`).
  */
 import { cap } from './format';
-import { DIMS, MEASURES, PERIODS, SOURCES } from './semantic';
+import { DIMS, hasKey, MEASURES, PERIODS, SOURCES } from './semantic';
 import type { DashPeriod, DashboardFilters, DimFilter, Query } from './types';
 
 export interface EffectiveState {
@@ -68,7 +68,7 @@ export function applyRowAccess(state: EffectiveState, grants: Record<string, str
   const eff = { ...state.eff };
   let empty = state.empty;
   Object.entries(grants).forEach(([dim, allowed]) => {
-    if (!(dim in DIMS)) return;
+    if (!hasKey(DIMS, dim)) return;
     const base = eff[dim] ?? DIMS[dim].values;
     eff[dim] = base.filter((v) => allowed.includes(v));
     if (!eff[dim].length) empty = true;

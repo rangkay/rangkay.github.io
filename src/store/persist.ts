@@ -1,38 +1,38 @@
 /**
  * Autosave. In the demo the dashboards live in this browser's localStorage; in the product the
  * same calls become small PATCH requests to Directus with a revision number. When storage is
- * blocked (private window) the state is kept for the session and the top bar says so.
+ * blocked (private window) or full, the state is kept for the session and the top bar says so.
  */
-import { loadStored, STORE_VERSION, type LoadedState } from '../core/migrate';
-import type { Board, SourceStatus } from '../core/types';
+import { loadStored, mergeStored, withBoardIds, type LoadedState, type StoredChange } from '../core/migrate';
 
 export const STORAGE_KEY = 'rangkai.v2';
 
-let memory: string | null = null;
-
-export function loadState(): LoadedState | null {
-  let raw: string | null = null;
+/** What is stored now; undefined when it is missing or not readable as JSON. */
+function readRaw(): unknown {
   try {
-    raw = window.localStorage.getItem(STORAGE_KEY);
+    return JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '') as unknown;
   } catch {
-    raw = memory;
-  }
-  if (!raw) return null;
-  try {
-    return loadStored(JSON.parse(raw));
-  } catch {
-    return null;
+    return undefined;
   }
 }
 
-/** Returns false when the data could only be kept in memory. */
-export function saveState(boards: Board[], sources: SourceStatus[]): boolean {
-  const raw = JSON.stringify({ v: STORE_VERSION, boards, sources });
+function writeRaw(raw: unknown): boolean {
   try {
-    window.localStorage.setItem(STORAGE_KEY, raw);
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(raw));
     return true;
   } catch {
-    memory = raw;
     return false;
   }
+}
+
+export function loadState(): LoadedState | null {
+  const raw = readRaw();
+  const fixed = withBoardIds(raw);
+  if (fixed !== raw) writeRaw(fixed);
+  return loadStored(fixed);
+}
+
+/** Returns false when the change could not be stored and only lives in this session. */
+export function saveState(change: StoredChange): boolean {
+  return writeRaw(mergeStored(readRaw(), change));
 }
