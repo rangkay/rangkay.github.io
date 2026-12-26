@@ -54,6 +54,11 @@ export interface EngineContext {
 
 export const RULE_COLORS: Record<RuleTone, string> = { danger: '#EF4444', warn: '#F59E0B', success: '#10B981' };
 
+/** The same tones for text, [light, dark]. Same values as the --*-ink tokens; canvas text cannot read CSS. */
+export const RULE_INKS: Record<RuleTone, [string, string]> = {
+  danger: ['#B91C1C', '#F87171'], warn: ['#92400E', '#FCD34D'], success: ['#047857', '#34D399'],
+};
+
 const EMPTY: ResultData = { categories: null, series: [], single: null, spark: [], delta: 0, spread: [] };
 
 /** Running summary of a set of records; every way of counting is read from the same one. */
@@ -189,10 +194,19 @@ export function runQuery(req: QueryRequest, ctx: EngineContext = {}): CardResult
   });
 }
 
+function ruleHit(v: number | null, rule: Rule | null): rule is Rule {
+  if (!rule || v == null) return false;
+  return (rule.op === 'lt' && v < rule.value) || (rule.op === 'gt' && v > rule.value);
+}
+
+/** Colour for marks: bars, arcs, spark lines. */
 export function ruleColor(v: number | null, rule: Rule | null): string | null {
-  if (!rule || v == null) return null;
-  if ((rule.op === 'lt' && v < rule.value) || (rule.op === 'gt' && v > rule.value)) return RULE_COLORS[rule.tone] || RULE_COLORS.danger;
-  return null;
+  return ruleHit(v, rule) ? RULE_COLORS[rule.tone] || RULE_COLORS.danger : null;
+}
+
+/** Colour for numbers written as text. */
+export function ruleInk(v: number | null, rule: Rule | null, dark: boolean): string | null {
+  return ruleHit(v, rule) ? (RULE_INKS[rule.tone] || RULE_INKS.danger)[dark ? 1 : 0] : null;
 }
 
 /** A sensible starting rule: target for percentages, otherwise 10% worse than today. */

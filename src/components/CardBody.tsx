@@ -1,4 +1,4 @@
-import { ruleColor, type CardResult } from '../core/engine';
+import { ruleColor, ruleInk, type CardResult } from '../core/engine';
 import { deltaTone, fm, fmtDelta, fmtNum } from '../core/format';
 import { autoTitle } from '../core/query';
 import { GROUPS, MEASURES } from '../core/semantic';
@@ -43,10 +43,12 @@ function KpiBody({ card, r }: { card: Card; r: CardResult }) {
   const f = fm(card.q);
   const m = MEASURES[card.q.measure];
   const tone = useTone(m?.tone);
+  const dark = useStore((s) => s.dark);
   const rc = ruleColor(r.single, card.q.rule);
+  const ink = ruleInk(r.single, card.q.rule, dark);
   return (
     <div className="kpi">
-      <div className="kpi-val" style={rc ? { color: rc } : undefined}>
+      <div className="kpi-val" style={ink ? { color: ink } : undefined}>
         {fmtNum(r.single, f, true)}
         {!f.pct && f.unit && <span className="unit">{f.unit}</span>}
       </div>

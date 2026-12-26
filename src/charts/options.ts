@@ -4,7 +4,7 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any -- ECharts option objects are deeply dynamic */
 import { compact, fm, fmtNum, niceMax } from '../core/format';
-import { ruleColor, type ResultData } from '../core/engine';
+import { ruleColor, ruleInk, type ResultData } from '../core/engine';
 import { MEASURES } from '../core/semantic';
 import { SINGLE } from '../core/visuals';
 import type { Query, VisualType } from '../core/types';
@@ -28,7 +28,9 @@ export const FONT = "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Se
 export function palette(dark: boolean) {
   return {
     ink: dark ? '#F1F5F9' : '#0F172A',
-    muted: dark ? '#94A3B8' : '#64748B',
+    muted: dark ? '#94A3B8' : '#566479',
+    /** labels written on a series colour; white fails on amber, green and cyan */
+    onSeries: '#020617',
     line: dark ? 'rgba(255,255,255,.08)' : 'rgba(15,23,42,.08)',
     panel: dark ? '#111827' : '#FFFFFF',
     track: dark ? 'rgba(255,255,255,.08)' : '#EAEFF7',
@@ -187,6 +189,13 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
     case 'treemap':
     case 'funnel': {
       const items = cats.map((c, i) => ({ name: c, value: s[0].values[i], itemStyle: { color: p.series[i % p.series.length], opacity: hl && c !== hl ? 0.22 : 1 } }));
+      // Labels sit on the fill here. Dim through the fill colour, not opacity: ECharts fades the label along with
+      // opacity, and a treemap fades only the label. A dimmed fill shows mostly the panel, so its label uses the ink.
+      const labelled = cats.map((c, i) => {
+        const dim = !!hl && c !== hl;
+        const fill = p.series[i % p.series.length];
+        return { name: c, value: s[0].values[i], itemStyle: { color: dim ? rgba(fill, 0.22) : fill }, label: { color: dim ? p.ink : p.onSeries } };
+      });
       const common: Opt = { color: p.series, animation: o.animate !== false, textStyle: base.textStyle, tooltip: itemTip() };
       if (type === 'treemap') {
         return {
@@ -194,7 +203,7 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
           series: [{
             type: 'treemap', roam: false, nodeClick: false, breadcrumb: { show: false }, left: 0, right: 0, top: 0, bottom: 0,
             itemStyle: { borderColor: p.panel, borderWidth: 2, gapWidth: 2, borderRadius: 8 },
-            label: { show: !mini, fontSize: 12, fontWeight: 700, color: '#fff' }, upperLabel: { show: false }, data: items,
+            label: { show: !mini, fontSize: 12, fontWeight: 700 }, upperLabel: { show: false }, data: labelled,
           }],
         };
       }
@@ -204,7 +213,7 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
           series: [{
             type: 'funnel', sort: 'descending', left: mini ? '4%' : '10%', right: mini ? '4%' : '10%', top: mini ? 2 : 6, bottom: mini ? 2 : 6,
             gap: 3, minSize: '22%', itemStyle: { borderColor: p.panel, borderWidth: 1 },
-            label: { show: !mini, position: 'inside', color: '#fff', fontSize: 11, fontWeight: 700 }, data: items,
+            label: { show: !mini, position: 'inside', fontSize: 11, fontWeight: 700 }, data: labelled,
           }],
         };
       }
@@ -315,7 +324,7 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
       });
     }
     case 'bignum': {
-      const rc = ruleColor(single, q.rule);
+      const rc = ruleInk(single, q.rule, o.dark);
       return {
         animation: false,
         graphic: [

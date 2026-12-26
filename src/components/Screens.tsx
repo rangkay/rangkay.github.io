@@ -112,7 +112,7 @@ export function DataScreen() {
               <div className="srow" key={s.name + i}>
                 <span className="dotc" style={{ background: col, width: 10, height: 10 }} aria-hidden="true" />
                 <div><b>{s.name}</b><span>{s.detail}</span></div>
-                <div className="st" style={{ color: s.status === 'err' ? 'var(--danger)' : 'var(--muted)' }}>
+                <div className="st" style={{ color: s.status === 'err' ? 'var(--danger-ink)' : 'var(--muted)' }}>
                   <span className="sr-only">Status {STATUS_TEXT[s.status]}. </span>{s.sync}
                 </div>
               </div>

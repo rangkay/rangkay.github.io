@@ -8,7 +8,7 @@
   --panel-rgb: 255, 255, 255;
   --ink: #0F172A;
   --ink-2: #334155;
-  --muted: #64748B;
+  --muted: #566479;
   --line: rgba(15, 23, 42, .08);
   --line-2: rgba(15, 23, 42, .15);
   --soft: rgba(15, 23, 42, .045);
@@ -16,11 +16,14 @@
   --accent-ink: #1D4ED8;
   --accent-soft: rgba(59, 130, 246, .12);
   --accent-shadow: rgba(59, 130, 246, .38);
+  /* Plain status colours are for dots and marks; text uses the -ink pair (4.5:1 or better). */
   --success: #10B981;
   --warn: #F59E0B;
   --danger: #EF4444;
+  --success-ink: #047857;
   --warn-ink: #92400E;
-  --grad: linear-gradient(135deg, #3B82F6 0%, #6366F1 100%);
+  --danger-ink: #B91C1C;
+  --grad: linear-gradient(135deg, #2563EB 0%, #4F46E5 100%);
   --mesh:
     radial-gradient(1000px 700px at 6% -10%, rgba(59, 130, 246, .26), transparent 58%),
     radial-gradient(880px 640px at 96% -6%, rgba(139, 92, 246, .24), transparent 56%),
@@ -54,7 +57,9 @@
   --accent-ink: #93C5FD;
   --accent-soft: rgba(96, 165, 250, .16);
   --accent-shadow: rgba(96, 165, 250, .36);
+  --success-ink: #34D399;
   --warn-ink: #FCD34D;
+  --danger-ink: #F87171;
   --mesh:
     radial-gradient(1000px 700px at 6% -10%, rgba(59, 130, 246, .30), transparent 58%),
     radial-gradient(880px 640px at 96% -6%, rgba(139, 92, 246, .28), transparent 56%),

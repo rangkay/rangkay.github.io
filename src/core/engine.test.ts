@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { genData, ruleColor, ruleDefault, runQuery } from './engine';
+import { genData, ruleColor, ruleDefault, ruleInk, runQuery } from './engine';
 import { normQ } from './query';
 import { validQueries } from './testkit';
 import type { DashboardFilters } from './types';
@@ -84,6 +84,15 @@ describe('colour rules', () => {
     expect(ruleColor(80, { op: 'lt', value: 75, tone: 'danger' })).toBeNull();
     expect(ruleColor(4, { op: 'gt', value: 3, tone: 'warn' })).toBe('#F59E0B');
     expect(ruleColor(4, null)).toBeNull();
+  });
+
+  it('writes text in the darker shade, or the lighter one on dark, at the same threshold', () => {
+    const rule = { op: 'lt', value: 75, tone: 'danger' } as const;
+    expect(ruleInk(70, rule, false)).toBe('#B91C1C');
+    expect(ruleInk(70, rule, true)).toBe('#F87171');
+    expect(ruleInk(75, rule, false)).toBeNull();
+    expect(ruleInk(null, rule, false)).toBeNull();
+    expect(ruleInk(70, null, false)).toBeNull();
   });
 
   it('defaults to the target for percentages', () => {
