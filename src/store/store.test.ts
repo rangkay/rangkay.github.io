@@ -3,8 +3,8 @@ import { mkBoard, mkCard } from '../core/board';
 import { MAX_CARDS_PER_PAGE } from '../core/layout';
 import {
   __reset, addFilterDim, addPage, addStarter, applyStarter, closeComposer, commitComposer, createBoard, currentBoard, deleteCard, deletePage,
-  duplicateCard, moveCard, openBoard, openComposer, openNewBoard, pickTemplate, redo, removeFilterDim, resizeCard, setComposerTitle,
-  setComposerType, setDefaultFilters, setMode, setQ, setRole, undo, useStore,
+  duplicateCard, moveCard, openBoard, openComposer, openNewBoard, pickTemplate, redo, removeFilterDim, resizeCard, restoreDraft, setComposerTitle,
+  setComposerType, setDefaultFilters, setMode, setQ, setRole, toggleAllTypes, undo, useStore,
 } from './store';
 
 function setup() {
@@ -214,6 +214,65 @@ describe('composer', () => {
     setQ('measure', 'lead');
     closeComposer();
     expect(JSON.stringify(board())).toBe(snap);
+  });
+});
+
+describe('a composer closed without saving', () => {
+  beforeEach(setup);
+  const toastNow = () => useStore.getState().toast;
+  const composer = () => useStore.getState().composer;
+
+  it('offers to bring the filled in visual back', () => {
+    openComposer(board().cards[0].id);
+    setQ('measure', 'lead');
+    setComposerTitle('Judul saya');
+    const draft = composer();
+    closeComposer();
+    expect(toastNow()).toMatchObject({ msg: 'Isian visual dibuang', undo: true });
+    expect(restoreDraft(toastNow()!.draft!)).toBeNull();
+    expect(composer()).toEqual(draft);
+  });
+
+  it('says nothing when nothing was changed, also when a change was put back', () => {
+    openComposer(null);
+    closeComposer();
+    expect(toastNow()).toBeNull();
+    const { group } = board().cards[0].q;
+    openComposer(board().cards[0].id);
+    toggleAllTypes();
+    setQ('period', 'y');
+    setQ('period', 'dash');
+    expect(composer()!.q.group).toBe(group);
+    closeComposer();
+    expect(toastNow()).toBeNull();
+  });
+
+  it('saving is not discarding', () => {
+    openComposer(null);
+    setQ('measure', 'lead');
+    commitComposer();
+    expect(toastNow()?.draft).toBeUndefined();
+  });
+
+  it('comes back after leaving the board', () => {
+    const { id } = board();
+    openComposer(null);
+    setQ('measure', 'lead');
+    openBoard(null);
+    expect(toastNow()?.msg).toBe('Isian visual dibuang');
+    expect(restoreDraft(toastNow()!.draft!)).toBe(id);
+    expect(composer()).toBeNull();
+    openBoard(id);
+    expect(composer()!.q.measure).toBe('lead');
+    expect(useStore.getState()).toMatchObject({ mode: 'edit', pendingDraft: null });
+  });
+
+  it('is not offered any more once another visual is being edited', () => {
+    openComposer(null);
+    setQ('measure', 'lead');
+    closeComposer();
+    openComposer(board().cards[0].id);
+    expect(toastNow()).toBeNull();
   });
 });
 

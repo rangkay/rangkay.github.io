@@ -27,6 +27,14 @@ export interface ComposerState {
   autoTitle: boolean;
   title: string;
   showAll: boolean;
+  /** `draftKey` when it was opened, to tell whether closing it throws anything away */
+  opened: string;
+}
+
+/** A visual that was being edited when the composer was closed without saving. */
+export interface Draft {
+  boardId: string;
+  composer: ComposerState;
 }
 
 export type Modal = { type: 'new'; tpl: string; name: string; touched: boolean } | { type: 'connect' };
@@ -35,6 +43,8 @@ export interface Toast {
   id: number;
   msg: string;
   undo: boolean;
+  /** "Urungkan" brings this back instead of undoing the last change */
+  draft?: Draft;
 }
 
 const HISTORY_LIMIT = 80;
@@ -62,6 +72,8 @@ export interface AppState {
   cross: CrossHighlight | null;
   flash: string | null;
   composer: ComposerState | null;
+  /** reopened as soon as its board is open */
+  pendingDraft: Draft | null;
   modal: Modal | null;
   toast: Toast | null;
   undo: string[];
@@ -77,7 +89,7 @@ export interface AppState {
 const initial: AppState = {
   role: 'editor', mode: 'view', dark: false, asOf: Date.now(),
   boards: [], sources: DEFAULT_SOURCES, readOnly: [], boardId: null,
-  selected: null, cross: null, flash: null, composer: null, modal: null, toast: null,
+  selected: null, cross: null, flash: null, composer: null, pendingDraft: null, modal: null, toast: null,
   undo: [], redo: [], historyOf: null, saveState: 'saved', renamingBoard: false, pageRename: null, search: '',
 };
 
@@ -115,6 +127,11 @@ function saveNow() {
   const ok = saveState({ boards, sources, changed: unsaved.boards, sourcesChanged: unsaved.sources });
   if (ok) clearUnsaved();
   set({ saveState: ok ? 'saved' : 'session' });
+}
+
+/** Save now what is still waiting for the autosave delay, because the page may be about to go away. */
+export function flushSave(): void {
+  if (unsaved.boards.size || unsaved.sources) saveNow();
 }
 
 function clearUnsaved() {
@@ -182,9 +199,9 @@ function replaceBoard(boards: Board[], b: Board): Board[] {
   return boards.map((x) => (x.id === b.id ? b : x));
 }
 
-/** The toast without its "Urungkan" button, once that button would undo something else or nothing. */
+/** Drops a toast whose "Urungkan" would now undo something else or nothing. A draft stays valid. */
 function withoutUndoToast(s: AppState): Toast | null {
-  return s.toast?.undo ? null : s.toast;
+  return s.toast?.undo && !s.toast.draft ? null : s.toast;
 }
 
 /** Apply a change to the open board and record it in history. */
@@ -261,7 +278,7 @@ function flashCard(id: string) {
 export function setRole(role: Role): void {
   set((s) => ({
     role, mode: role === 'editor' ? s.mode : 'view', composer: role === 'editor' ? s.composer : null, selected: null,
-    toast: role === 'editor' ? s.toast : withoutUndoToast(s),
+    toast: role === 'editor' || !s.toast?.undo ? s.toast : null,
   }));
 }
 
@@ -283,12 +300,16 @@ export function openBoard(id: string | null): void {
   const s = get();
   if (s.boardId === id) return;
   const b = id ? s.boards.find((x) => x.id === id) : null;
+  const dropped = s.boardId && droppedDraft(s.boardId, s.composer);
   set({
     boardId: b ? b.id : null, mode: 'view', selected: null, cross: null, pageRename: null, renamingBoard: false,
     composer: null,
     // History survives a visit to a page without a board, and ends when another board opens.
     ...(b && b.id !== s.historyOf && { undo: [], redo: [], historyOf: b.id, toast: withoutUndoToast(s) }),
+    ...(b && { pendingDraft: null }),
   });
+  if (dropped) draftToast(dropped);
+  if (b && s.pendingDraft?.boardId === b.id) reopenDraft(s.pendingDraft);
 }
 
 /* ------------------------------------------------------------------ */
@@ -486,18 +507,49 @@ export function openComposer(cardId: string | null, q0?: QueryInput): void {
   if (!b || !canEdit()) return;
   const c = cardId ? b.cards.find((x) => x.id === cardId) : null;
   const q = c ? clone(c.q) : normQ({ measure: 'output', agg: 'sum', group: 'lini', split: 'none', period: 'dash', rule: null, ...q0 });
-  set({
-    mode: 'edit',
-    composer: {
-      cardId: c ? c.id : null, q,
-      type: c ? c.type : recommend(q)[0],
-      manualType: !!c, autoTitle: c ? c.auto || !c.title : true, title: c ? c.title : '', showAll: false,
-    },
-  });
+  const composer: ComposerState = {
+    cardId: c ? c.id : null, q,
+    type: c ? c.type : recommend(q)[0],
+    manualType: !!c, autoTitle: c ? c.auto || !c.title : true, title: c ? c.title : '', showAll: false, opened: '',
+  };
+  composer.opened = draftKey(composer);
+  // Bringing an older draft back would now overwrite this one, so that offer ends here.
+  set((s) => ({ mode: 'edit', composer, toast: s.toast?.draft ? null : s.toast }));
 }
 
+/** Everything a commit would save, as text to compare. */
+function draftKey(c: ComposerState): string {
+  return JSON.stringify([c.q, c.type, c.autoTitle ? '' : c.title.trim()]);
+}
+
+function droppedDraft(boardId: string, composer: ComposerState | null): Draft | null {
+  return composer && draftKey(composer) !== composer.opened ? { boardId, composer } : null;
+}
+
+function draftToast(draft: Draft) {
+  set({ toast: { id: ++toastSeq, msg: 'Isian visual dibuang', undo: true, draft } });
+}
+
+function reopenDraft(d: Draft) {
+  if (canEdit()) set({ mode: 'edit', composer: d.composer });
+}
+
+/** Close without saving. What was filled in can be brought back from the toast. */
 export function closeComposer(): void {
+  const s = get();
+  const dropped = s.boardId && droppedDraft(s.boardId, s.composer);
   set({ composer: null });
+  if (dropped) draftToast(dropped);
+}
+
+/** Reopen a dropped draft. Returns the board to go to first when that board is not open. */
+export function restoreDraft(d: Draft): string | null {
+  if (get().boardId === d.boardId) {
+    reopenDraft(d);
+    return null;
+  }
+  set({ pendingDraft: d });
+  return d.boardId;
 }
 
 function updateComposer(fn: (c: ComposerState) => void) {

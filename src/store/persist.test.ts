@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 /** Saving next to other tabs and other app versions: only what changed here may be written. */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkBoard } from '../core/board';
 import { QUERY_SCHEMA_VERSION } from '../core/query';
 import type { Board } from '../core/types';
+import { watchPage } from './lifecycle';
 import { STORAGE_KEY } from './persist';
 import {
   __reset, boot, commitComposer, currentBoard, deleteCard, openBoard, openComposer, openConnect, pickConnector, pickPage, renameBoard,
@@ -116,6 +117,51 @@ describe('saving', () => {
     boot(false);
     expect(stored().boards.map((x) => x.id)).toEqual(useStore.getState().boards.map((x) => x.id));
     expect(stored().boards.length).toBeGreaterThan(0);
+  });
+});
+
+describe('page events', () => {
+  let visibility: DocumentVisibilityState;
+  beforeAll(watchPage);
+  beforeEach(() => {
+    visibility = 'visible';
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+  });
+  const show = (v: DocumentVisibilityState) => {
+    visibility = v;
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  const storageEvent = () => window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEY }));
+
+  it('a reload right after a change does not lose it', () => {
+    renameBoard('A baru');
+    window.dispatchEvent(new Event('pagehide'));
+    expect(stored().boards[0].name).toBe('A baru');
+  });
+
+  it('hiding the tab saves too, and writes nothing when nothing changed', () => {
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    show('hidden');
+    expect(write).not.toHaveBeenCalled();
+    renameBoard('A baru');
+    show('hidden');
+    expect(stored().boards[0].name).toBe('A baru');
+  });
+
+  it('a hidden tab takes over the change when it is shown, so the message is seen', () => {
+    show('hidden');
+    otherTab((s) => { s.boards[0].name = 'Dari tab lain'; });
+    storageEvent();
+    expect(board().name).toBe('A');
+    show('visible');
+    expect(board().name).toBe('Dari tab lain');
+    expect(toastMsg()).toBe('Dashboard ini diperbarui dari tab lain');
+  });
+
+  it('a visible tab takes it over at once', () => {
+    otherTab((s) => { s.boards[0].name = 'Dari tab lain'; });
+    storageEvent();
+    expect(board().name).toBe('Dari tab lain');
   });
 });
 
