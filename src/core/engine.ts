@@ -14,6 +14,9 @@ export interface Series {
   values: number[];
 }
 
+/** Lowest, lower quartile, median, upper quartile, highest. */
+export type FiveNumbers = [number, number, number, number, number];
+
 export interface ResultData {
   categories: string[] | null;
   series: Series[];
@@ -23,6 +26,8 @@ export interface ResultData {
   spark: number[];
   /** change against the same number of days right before, % (or points for percentages) */
   delta: number;
+  /** how single records are spread, per category (one entry when there are none), for box plots */
+  spread: FiveNumbers[];
 }
 
 export type QueryStatus = 'ok' | 'empty' | 'error';
@@ -49,7 +54,7 @@ export interface EngineContext {
 
 export const RULE_COLORS: Record<RuleTone, string> = { danger: '#EF4444', warn: '#F59E0B', success: '#10B981' };
 
-const EMPTY: ResultData = { categories: null, series: [], single: null, spark: [], delta: 0 };
+const EMPTY: ResultData = { categories: null, series: [], single: null, spark: [], delta: 0, spread: [] };
 
 /** Running summary of a set of records; every way of counting is read from the same one. */
 interface Tally {
@@ -78,6 +83,17 @@ function readTally(t: Tally, agg: Agg, decimals: boolean): number {
 function change(now: number, before: number, points: boolean): number {
   if (points) return Math.round((now - before) * 10) / 10;
   return before ? Math.round((now / before - 1) * 1000) / 10 : 0;
+}
+
+function fiveNumbers(values: number[]): FiveNumbers {
+  const v = Float64Array.from(values).sort();
+  const at = (share: number) => {
+    const pos = (v.length - 1) * share;
+    const lo = Math.floor(pos);
+    const mid = v[lo] + (v[Math.ceil(pos)] - v[lo]) * (pos - lo);
+    return Math.round(mid * 10) / 10;
+  };
+  return [at(0), at(0.25), at(0.5), at(0.75), at(1)];
 }
 
 const SPARK_DAYS = 12;
@@ -109,6 +125,7 @@ export function genData(q: Query, filters: DashboardFilters, ctx: EngineContext 
   const splits = q.split === 'none' ? null : valuesOf(q.split);
   const categories = g.kind === 'cat' ? [...valuesOf(q.group)] : [];
   const rows = (splits ?? [m.label]).map((name) => ({ name, tallies: categories.map(newTally) }));
+  const records: number[][] = g.kind === 'none' ? [[]] : categories.map(() => []);
   const places = cells.map((cell) => ({
     cell,
     row: splits ? splits.indexOf(nameIn(cell, q.split)) : 0,
@@ -124,15 +141,18 @@ export function genData(q: Query, filters: DashboardFilters, ctx: EngineContext 
       if (categories.at(-1) !== label) {
         categories.push(label);
         rows.forEach((r) => r.tallies.push(newTally()));
+        records.push([]);
       }
     }
     const today = newTally();
     places.forEach(({ cell, row, col }) => {
-      const tally = g.kind === 'none' ? null : rows[row].tallies[g.kind === 'time' ? categories.length - 1 : col];
+      const at = g.kind === 'time' ? categories.length - 1 : col;
+      const tally = g.kind === 'none' ? null : rows[row].tallies[at];
       facts(day, cell).forEach((v) => {
         addTo(total, v);
         addTo(today, v);
         if (tally) addTo(tally, v);
+        records[at].push(v);
       });
     });
     if (day > to - SPARK_DAYS) spark.push(read(today));
@@ -148,6 +168,7 @@ export function genData(q: Query, filters: DashboardFilters, ctx: EngineContext 
     single,
     spark,
     delta: change(single, read(before), points),
+    spread: records.map(fiveNumbers),
   };
 }
 

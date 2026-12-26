@@ -8,7 +8,7 @@ import { CardBody, MiniDom } from './CardBody';
 
 const result = (delta: number): CardResult => ({
   id: 'c', status: 'ok', cacheLayer: 'sample', asOf: '', effectiveFilters: {}, ignoredFilters: [],
-  categories: null, series: [], single: 10, spark: [1, 2], delta,
+  categories: null, series: [], single: 10, spark: [1, 2], delta, spread: [],
 });
 const tone = (html: string) => /class="delta (up|down)"/.exec(html)?.[1];
 

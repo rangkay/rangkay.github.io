@@ -26,12 +26,6 @@ export function hash(s: string): number {
   return h >>> 0;
 }
 
-/** Deterministic pseudo-random number in [0,1) for a seed and index. */
-export function rnd(seed: number, i: number): number {
-  const x = Math.sin((seed % 100000) * 0.731 + i * 12.9898) * 43758.5453;
-  return x - Math.floor(x);
-}
-
 export function nf(v: number, d: number): string {
   return Number(v).toLocaleString('id-ID', { maximumFractionDigits: d, minimumFractionDigits: 0 });
 }

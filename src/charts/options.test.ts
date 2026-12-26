@@ -66,6 +66,18 @@ describe('very short and very long periods', () => {
   });
 });
 
+describe('box plot', () => {
+  it('draws the spread of the records and names each number', () => {
+    const q = validQueries().find((x) => x.measure === 'output' && x.agg === 'count' && x.group === 'lini' && x.split === 'none')!;
+    const d = genData(q, F, { asOf: AS_OF });
+    const opt = buildOption('boxplot', d, q, { dark: false });
+    expect((opt.series as { data: unknown }[])[0].data).toEqual(d.spread);
+    const tip = opt.tooltip.formatter({ dataIndex: 1 });
+    expect(tip).toContain('Lini 2, nilai per catatan');
+    expect(tip).toMatch(/Median: [\d.,]+ unit/);
+  });
+});
+
 describe('cross-highlight', () => {
   it('dims every bar except the highlighted category', () => {
     const q = validQueries().find((x) => x.measure === 'output' && x.agg === 'sum' && x.group === 'lini' && x.split === 'none')!;

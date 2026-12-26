@@ -134,6 +134,27 @@ describe('trend against the previous period', () => {
   });
 });
 
+describe('box plot numbers', () => {
+  it('come from the records: ends match lowest and highest, in every grouping', () => {
+    Object.values(MEASURES).forEach((m) =>
+      SOURCES[m.src].groups.forEach((group) => {
+        const f = board('d30', [{ dim: 'lini', values: ['Lini 1', 'Lini 3'] }]);
+        const values = (agg: Agg) => { const d = ask({ measure: m.id, agg, group }, f); return d.categories ? d.series[0].values : [d.single!]; };
+        const { spread } = ask({ measure: m.id, group }, f);
+        expect(spread.map((b) => b[0])).toEqual(values('min'));
+        expect(spread.map((b) => b[4])).toEqual(values('max'));
+        spread.forEach((b) => expect([...b].sort((x, y) => x - y)).toEqual(b));
+      }),
+    );
+  });
+
+  it('cover all splits and do not depend on how the sentence counts', () => {
+    const plain = ask({ measure: 'output', group: 'lini' }, board('d30')).spread;
+    expect(ask({ measure: 'output', group: 'lini', split: 'shift' }, board('d30')).spread).toEqual(plain);
+    expect(ask({ measure: 'output', agg: 'count', group: 'lini' }, board('d30')).spread).toEqual(plain);
+  });
+});
+
 describe('sample numbers stay believable', () => {
   it('keeps the demo KPIs near their usual size', () => {
     const between = (q: Partial<Query>, lo: number, hi: number) => {
@@ -157,6 +178,6 @@ describe('sample numbers stay believable', () => {
   it('answers with nothing when the filters exclude every record', () => {
     const q = normQ({ measure: 'output', group: 'lini', filters: [{ dim: 'lini', values: ['Lini 1'] }] });
     const d = genData(q, board('d30', [{ dim: 'lini', values: ['Lini 5'] }]), { asOf: AS_OF });
-    expect(d).toEqual({ categories: null, series: [], single: null, spark: [], delta: 0 });
+    expect(d).toEqual({ categories: null, series: [], single: null, spark: [], delta: 0, spread: [] });
   });
 });

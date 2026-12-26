@@ -3,7 +3,7 @@
  * and the server-side render tests, in light and dark themes.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any -- ECharts option objects are deeply dynamic */
-import { compact, fm, fmtNum, hash, niceMax, rnd } from '../core/format';
+import { compact, fm, fmtNum, niceMax } from '../core/format';
 import { ruleColor, type ResultData } from '../core/engine';
 import { MEASURES } from '../core/semantic';
 import { SINGLE } from '../core/visuals';
@@ -263,18 +263,22 @@ export function buildOption(type: ChartKind, data: ResultData, q: Query, o: Char
         series: [{ type: 'heatmap', data: hd, itemStyle: cats.length > HEAT_GAP_LIMIT ? {} : { borderColor: p.panel, borderWidth: 2, borderRadius: 5 } }],
       };
     }
-    case 'boxplot':
+    case 'boxplot': {
+      // boxes describe single records, so they keep the measure's own unit even when the sentence counts records
+      const rf = fm({ ...q, agg: 'avg' });
+      const names = ['Terendah', 'Kuartil bawah', 'Median', 'Kuartil atas', 'Tertinggi'];
       return X({
-        tooltip: { ...itemTip(), valueFormatter: undefined }, xAxis: cat(cats), yAxis: val(),
+        tooltip: {
+          ...itemTip(), valueFormatter: undefined,
+          formatter: (pp: any) => [cats[pp.dataIndex] + ', nilai per catatan', ...names.map((n, i) => n + ': ' + fmtNum(d.spread[pp.dataIndex][i], rf))].join('<br>'),
+        },
+        xAxis: cat(cats), yAxis: val({ scale: true, axisLabel: { show: !mini, color: p.muted, fontSize: 11, formatter: (v: number) => compact(v) + (rf.pct ? '%' : '') } }),
         series: [{
           type: 'boxplot', boxWidth: mini ? [4, 10] : [8, 30],
-          itemStyle: { color: rgba(p.series[0], 0.18), borderColor: p.series[0], borderWidth: 1.6 },
-          data: s[0].values.map((v, i) => {
-            const k = 0.06 + rnd(hash(q.measure + i), i) * 0.16;
-            return [v * (1 - 2 * k), v * (1 - k), v, v * (1 + k * 0.8), v * (1 + k * 1.8)].map((x) => Math.round(x * 10) / 10);
-          }),
+          itemStyle: { color: rgba(p.series[0], 0.18), borderColor: p.series[0], borderWidth: 1.6 }, data: d.spread,
         }],
       });
+    }
     case 'gauge': {
       const gmax = f.pct ? (m && m.base > 20 ? 100 : Math.ceil((m?.base ?? 10) * 3)) : niceMax(single * 1.3);
       const gc = ruleColor(single, q.rule) || p.series[0];
