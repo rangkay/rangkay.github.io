@@ -75,11 +75,11 @@ describe('sample data follows the sentence', () => {
     expect(monthLabels('q', AS_OF)).toEqual(['Jul', 'Agu', 'Sep']);
   });
 
-  it('dims the rest of the board when another card is cross-highlighted', () => {
-    const q = normQ({ measure: 'output', agg: 'sum', group: 'none' });
-    const plain = genData(q, F).single!;
-    const crossed = genData(q, F, { cross: { group: 'lini', value: 'Lini 2' } }).single!;
-    expect(crossed).toBeLessThan(plain);
+  it('never lets a cross-highlight change a number: it dims, it does not filter', () => {
+    const withCross = { asOf: AS_OF, cross: { group: 'lini', value: 'Lini 2' } };
+    validQueries().forEach((q) => {
+      expect(genData(q, F, withCross)).toEqual(genData(q, F, { asOf: AS_OF }));
+    });
   });
 });
 

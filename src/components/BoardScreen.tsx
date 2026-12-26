@@ -131,11 +131,12 @@ export function BoardScreen({ board }: { board: Board }) {
   const vw = useViewportWidth();
   const cards = useMemo(() => pageCards(board), [board]);
 
-  // One request for every card on the page, like POST /v1/query.
+  // One request for every card on the page, like POST /v1/query. The cross-highlight stays out
+  // of it on purpose: it only dims marks and must never change a number.
   const results = useMemo(() => {
-    const res = runQuery({ dashboardFilters: filters, cards: cards.map((c) => ({ id: c.id, query: c.q })) }, { asOf: new Date(asOf), cross });
+    const res = runQuery({ dashboardFilters: filters, cards: cards.map((c) => ({ id: c.id, query: c.q })) }, { asOf: new Date(asOf) });
     return new Map(res.map((r) => [r.id, r]));
-  }, [cards, filters, cross, asOf]);
+  }, [cards, filters, asOf]);
 
   /** Editors change the dashboard defaults; readers keep their choice in the URL. */
   const changeFilters = useCallback((next: DashboardFilters) => {

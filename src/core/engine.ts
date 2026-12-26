@@ -7,7 +7,7 @@
 import { BULAN, DIMS, GROUPS, MEASURES, PERIOD_DAYS, SOURCES } from './semantic';
 import { effPeriod, effState } from './filters';
 import { hash, rnd } from './format';
-import type { CrossHighlight, DashPeriod, DashboardFilters, Query, Rule, RuleTone } from './types';
+import type { DashPeriod, DashboardFilters, Query, Rule, RuleTone } from './types';
 
 export interface Series {
   name: string;
@@ -45,7 +45,6 @@ export interface QueryRequest {
 export interface EngineContext {
   /** the moment data is "as of"; defaults to now */
   asOf?: Date;
-  cross?: CrossHighlight | null;
 }
 
 export const RULE_COLORS: Record<RuleTone, string> = { danger: '#EF4444', warn: '#F59E0B', success: '#10B981' };
@@ -79,9 +78,7 @@ export function genData(q: Query, filters: DashboardFilters, ctx: EngineContext 
   const per = effPeriod(q, filters);
   const days = PERIOD_DAYS[per];
   const eff = effState(q, filters).eff;
-  const cross = ctx.cross && ctx.cross.group !== q.group ? ctx.cross.value : '';
-  const seed = hash([q.measure, q.agg, q.group, q.split, per, JSON.stringify(eff), cross].join('|'));
-  const crossF = cross ? 0.45 : 1;
+  const seed = hash([q.measure, q.agg, q.group, q.split, per, JSON.stringify(eff)].join('|'));
   const hasLini = SOURCES[m.src].dims.includes('lini');
   const nL = hasLini ? (eff.lini || DIMS.lini.values).length : 1;
   const linMul = q.group !== 'lini' && q.split !== 'lini' ? nL : 1;
@@ -102,9 +99,9 @@ export function genData(q: Query, filters: DashboardFilters, ctx: EngineContext 
   if (g.kind === 'none') {
     const r = rnd(seed, 77);
     let v: number;
-    if (q.agg === 'count') v = days * 24 * (0.8 + r * 0.4) * mul * crossF;
+    if (q.agg === 'count') v = days * 24 * (0.8 + r * 0.4) * mul;
     else if (m.pct) v = m.base * (0.9 + r * 0.2) * aggK;
-    else if (q.agg === 'sum') v = m.base * days * mul * (0.92 + r * 0.16) * crossF;
+    else if (q.agg === 'sum') v = m.base * days * mul * (0.92 + r * 0.16);
     else v = m.base * (0.85 + r * 0.3) * aggK;
     const single = fin(v);
     out.single = single;
@@ -121,7 +118,7 @@ export function genData(q: Query, filters: DashboardFilters, ctx: EngineContext 
   const cell = (i: number, j: number): number => {
     const r = rnd(seed, i * 17 + j * 101 + 3);
     if (q.agg === 'count') {
-      const v = (6 + r * 18) * (g.kind === 'time' ? (q.group === 'month' ? 30 : 1) : days / 7) * mul * crossF;
+      const v = (6 + r * 18) * (g.kind === 'time' ? (q.group === 'month' ? 30 : 1) : days / 7) * mul;
       return Math.max(1, Math.round(v));
     }
     if (m.pct) return fin(m.base * (0.8 + r * 0.4) * aggK);
@@ -133,7 +130,6 @@ export function genData(q: Query, filters: DashboardFilters, ctx: EngineContext 
       v *= mul;
       if (g.kind === 'cat' && q.group !== 'lini') v /= Math.max(1, (g.cats || []).length / 2);
       if (splits) v = (v / splits.length) * 1.3;
-      v *= crossF;
     }
     return fin(v);
   };
