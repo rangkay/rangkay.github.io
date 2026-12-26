@@ -97,8 +97,16 @@ export const SOURCES: Record<string, Source> = {
   'WMS Gudang': { groups: ['none', 'day', 'month', 'gudang'], splits: ['none'], dims: ['gudang'] },
 };
 
+/**
+ * True when `key` is one of the table's own entries. Use this instead of `in` for text that comes
+ * from a URL or from storage: `in` also accepts inherited names such as "toString".
+ */
+export function hasKey<T extends object>(table: T, key: unknown): key is Extract<keyof T, string> {
+  return typeof key === 'string' && Object.prototype.hasOwnProperty.call(table, key);
+}
+
 export function isKnownMeasure(id: string): boolean {
-  return Object.prototype.hasOwnProperty.call(MEASURES, id);
+  return hasKey(MEASURES, id);
 }
 
 export function sourceDims(measureId: string): string[] {

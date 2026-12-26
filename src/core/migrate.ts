@@ -11,10 +11,10 @@
 import { clamp } from './format';
 import { COLS, defaultSize, MAX_H, MIN_H } from './layout';
 import { normQ, QUERY_SCHEMA_VERSION } from './query';
-import { DEFAULT_PERIOD, DIMS, PERIOD_DAYS } from './semantic';
+import { DEFAULT_PERIOD, DIMS, hasKey, PERIOD_DAYS } from './semantic';
 import { isVisualType, recommend } from './visuals';
 import { uid } from './board';
-import type { Board, Card, DashPeriod, DimFilter, Page, SourceStatus } from './types';
+import type { Board, Card, DimFilter, Page, SourceStatus } from './types';
 
 export interface MigratedBoard {
   board: Board;
@@ -29,7 +29,7 @@ const isObj = (x: unknown): x is Raw => !!x && typeof x === 'object' && !Array.i
 
 function migrateFilters(f: unknown): { filters: Board['filters']; migrated: boolean } {
   const o = isObj(f) ? f : {};
-  const period = (o.period as DashPeriod) in PERIOD_DAYS ? (o.period as DashPeriod) : DEFAULT_PERIOD;
+  const period = hasKey(PERIOD_DAYS, o.period) ? o.period : DEFAULT_PERIOD;
   if (!Array.isArray(o.dims)) {
     // v1: { period, lini: 'Semua' | 'Lini 2' }
     const lini = typeof o.lini === 'string' && o.lini !== 'Semua' && DIMS.lini.values.includes(o.lini) ? [o.lini] : [];
@@ -38,7 +38,7 @@ function migrateFilters(f: unknown): { filters: Board['filters']; migrated: bool
   const seen = new Set<string>();
   const dims: DimFilter[] = [];
   o.dims.forEach((d) => {
-    if (!isObj(d) || typeof d.dim !== 'string' || !(d.dim in DIMS) || seen.has(d.dim)) return;
+    if (!isObj(d) || typeof d.dim !== 'string' || !hasKey(DIMS, d.dim) || seen.has(d.dim)) return;
     seen.add(d.dim);
     const vals = Array.isArray(d.values) ? d.values.map(String) : [];
     const kept = DIMS[d.dim].values.filter((v) => vals.includes(v));

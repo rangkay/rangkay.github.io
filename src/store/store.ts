@@ -7,7 +7,7 @@ import { clone, CONNECTORS, mkBoard, mkCard, pageCards, pageForNewCard, seedBoar
 import { ruleDefault } from '../core/engine';
 import { defaultSize, fitHeight } from '../core/layout';
 import { autoTitle, cardTitle, normQ, type QueryInput } from '../core/query';
-import { DIMS, MEASURES } from '../core/semantic';
+import { DIMS, hasKey, MEASURES } from '../core/semantic';
 import { recommend, unsuitable } from '../core/visuals';
 import { loadState, saveState } from './persist';
 import type { Board, CrossHighlight, DashboardFilters, Query, Rule, SourceStatus, VisualType } from '../core/types';
@@ -249,7 +249,7 @@ export function setDefaultFilters(filters: DashboardFilters): void {
 }
 
 export function addFilterDim(dim: string): void {
-  if (!(dim in DIMS)) return;
+  if (!hasKey(DIMS, dim)) return;
   mutate((b) => {
     if (!b.filters.dims.some((f) => f.dim === dim)) b.filters.dims.push({ dim, values: [] });
   });

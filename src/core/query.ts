@@ -3,7 +3,7 @@
  * sentence into the nearest valid one, so the composer never shows an invalid combination.
  */
 import { cap } from './format';
-import { AGGS, DIMS, GROUPS, MEASURES, PERIODS, SOURCES, SPLITS, isKnownMeasure } from './semantic';
+import { AGGS, DIMS, GROUPS, MEASURES, PERIODS, SOURCES, SPLITS, hasKey, isKnownMeasure } from './semantic';
 import type { Agg, CardPeriod, DimFilter, Query, Rule } from './types';
 
 export const QUERY_SCHEMA_VERSION = 2;
@@ -57,7 +57,7 @@ export function normQ(input: QueryInput): Query {
     agg: (input.agg ?? 'sum') as Agg,
     group: String(input.group ?? 'none'),
     split: String(input.split ?? 'none'),
-    period: (PERIODS[input.period as CardPeriod] ? input.period : 'dash') as CardPeriod,
+    period: hasKey(PERIODS, input.period) ? input.period : 'dash',
     filters: rawFilters(input.filters),
     follow: input.follow !== false,
     rule: normRule(input.rule),

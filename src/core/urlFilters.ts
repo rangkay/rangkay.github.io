@@ -3,8 +3,8 @@
  * A URL can only choose values for filters the dashboard already has, and only
  * values the semantic model knows: it can never add a filter or widen access.
  */
-import { DIMS, PERIOD_DAYS } from './semantic';
-import type { DashPeriod, DashboardFilters } from './types';
+import { DIMS, hasKey, PERIOD_DAYS } from './semantic';
+import type { DashboardFilters } from './types';
 
 export const PERIOD_PARAM = 'periode';
 
@@ -13,9 +13,9 @@ export function hasFilterParams(params: URLSearchParams, filters: DashboardFilte
 }
 
 export function applyUrlFilters(filters: DashboardFilters, params: URLSearchParams): DashboardFilters {
-  const p = params.get(PERIOD_PARAM) as DashPeriod | null;
+  const p = params.get(PERIOD_PARAM);
   return {
-    period: p && p in PERIOD_DAYS ? p : filters.period,
+    period: hasKey(PERIOD_DAYS, p) ? p : filters.period,
     dims: filters.dims.map((f) => {
       if (!params.has(f.dim)) return { dim: f.dim, values: [...f.values] };
       const asked = params.getAll(f.dim);

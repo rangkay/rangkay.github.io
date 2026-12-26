@@ -48,6 +48,12 @@ describe('history', () => {
     expect(board().filters.dims.map((d) => d.dim)).toEqual(['lini']);
   });
 
+  it('refuses a filter on an unknown dimension, also one named like a built-in', () => {
+    addFilterDim('toString');
+    addFilterDim('entah');
+    expect(board().filters.dims.map((d) => d.dim)).toEqual(['lini']);
+  });
+
   it('changing default filter values is not an undo step', () => {
     setDefaultFilters({ period: 'd7', dims: [{ dim: 'lini', values: ['Lini 2'] }] });
     expect(board().filters.period).toBe('d7');

@@ -27,4 +27,8 @@ describe('reader filters in the URL', () => {
     expect(r.period).toBe('d30');
     expect(r.dims[0].values).toEqual(['Lini 1']);
   });
+
+  it.each(['toString', 'constructor', '__proto__'])('does not take the built-in name %s for a period', (name) => {
+    expect(applyUrlFilters(DEF, new URLSearchParams({ periode: name })).period).toBe('d30');
+  });
 });
