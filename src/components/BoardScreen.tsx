@@ -158,7 +158,7 @@ export function BoardScreen({ board }: { board: Board }) {
     setCross(c && c.value === name ? null : { group, value: name });
   }, []);
 
-  const mn = minSpan(gw);
+  const mn = minSpan(gw, vw);
   const showHint = !edit && cards.some((c) => CLICKABLE[c.type] && GROUPS[c.q.group]?.kind === 'cat');
 
   return (
