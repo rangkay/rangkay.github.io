@@ -183,6 +183,18 @@ test('keyboard: open a visual with Enter and close the composer with Escape', as
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+test('a narrow KPI card keeps its trend line and its text inside the card', async ({ page }) => {
+  await openBoard(page, 'Ringkasan operasi');
+  for (const width of [1360, 1100, 960, 800, 700, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const kpis = () => page.locator('.grid .kpi').evaluateAll((all) => all.map((k) => ({
+      trend: k.querySelector('.kpi-spark')!.clientHeight,
+      inside: k.querySelector('.kpi-val')!.getBoundingClientRect().top >= k.getBoundingClientRect().top,
+    })));
+    await expect.poll(kpis, { message: `at ${width} px` }).toEqual(Array(4).fill({ trend: 30, inside: true }));
+  }
+});
+
 test('dark mode and the phone layout', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openBoard(page, 'Ringkasan operasi');

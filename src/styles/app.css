@@ -168,12 +168,16 @@ button{cursor:pointer}
 .starter.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
 
 /* ---------- card bodies ---------- */
-.kpi{height:100%;display:flex;flex-direction:column;justify-content:flex-end;gap:4px}
+.kpi{container-type:inline-size;height:100%;display:flex;flex-direction:column;justify-content:flex-end;gap:4px}
 .kpi-val{font-size:30px;font-weight:800;letter-spacing:-.035em;line-height:1.05;font-variant-numeric:tabular-nums}
 .kpi-val .unit{font-size:14px;font-weight:600;color:var(--muted);margin-left:6px;letter-spacing:0}
-.delta{font-size:12.5px;font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.delta{font-size:12.5px;font-weight:700;display:flex;align-items:center;gap:6px;white-space:nowrap}
 .delta.up{color:var(--success-ink)}.delta.down{color:var(--danger-ink)}
 .delta span{color:var(--muted);font-weight:500}
+/* One line always: a second line would take the height of the trend line below it. */
+.delta .vs{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.delta .short{display:none}
+@container (max-width:280px){.delta .vs{display:none}.delta .short{display:block}}
 .kpi-spark{height:30px;margin-top:4px;min-height:0}
 .tbl-wrap{height:100%;overflow:auto;border-radius:12px}
 .tbl{width:100%;border-collapse:collapse;font-size:13px}
