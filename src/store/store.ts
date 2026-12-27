@@ -11,7 +11,7 @@ import { DIMS, hasKey, MEASURES } from '../core/semantic';
 import { sameFilters } from '../core/urlFilters';
 import { recommend, unsuitable } from '../core/visuals';
 import { sameBoard } from '../core/migrate';
-import { loadState, saveState } from './persist';
+import { loadState, loadTheme, saveState, saveTheme } from './persist';
 import type { Board, CrossHighlight, DashboardFilters, Query, Rule, SourceStatus, VisualType } from '../core/types';
 
 export type Role = 'editor' | 'viewer';
@@ -61,6 +61,8 @@ export interface AppState {
   role: Role;
   mode: Mode;
   dark: boolean;
+  /** the page is being printed: drawn light whatever the theme, because paper is white */
+  printing: boolean;
   /** when the sample data is "as of" (fixed per session so numbers do not jump) */
   asOf: number;
   boards: Board[];
@@ -87,7 +89,7 @@ export interface AppState {
 }
 
 const initial: AppState = {
-  role: 'editor', mode: 'view', dark: false, asOf: Date.now(),
+  role: 'editor', mode: 'view', dark: false, printing: false, asOf: Date.now(),
   boards: [], sources: DEFAULT_SOURCES, readOnly: [], boardId: null,
   selected: null, cross: null, flash: null, composer: null, pendingDraft: null, modal: null, toast: null,
   undo: [], redo: [], historyOf: null, saveState: 'saved', renamingBoard: false, pageRename: null, search: '',
@@ -147,13 +149,15 @@ function scheduleSave(changed: { board: string } | 'sources') {
   saveTimer = setTimeout(saveNow, SAVE_DELAY);
 }
 
-export function boot(prefersDark: boolean): void {
+export function boot(systemDark: boolean): void {
+  const theme = loadTheme();
+  const dark = theme ? theme === 'dark' : systemDark;
   const loaded = loadState();
   if (loaded) {
-    set({ boards: loaded.boards, sources: loaded.sources ?? DEFAULT_SOURCES, readOnly: loaded.readOnly, dark: prefersDark, asOf: Date.now() });
+    set({ boards: loaded.boards, sources: loaded.sources ?? DEFAULT_SOURCES, readOnly: loaded.readOnly, dark, asOf: Date.now() });
   } else {
     const boards = seedBoards();
-    set({ boards, sources: DEFAULT_SOURCES, dark: prefersDark, asOf: Date.now() });
+    set({ boards, sources: DEFAULT_SOURCES, dark, asOf: Date.now() });
     saveState({ boards, sources: DEFAULT_SOURCES, changed: new Set(boards.map((b) => b.id)), sourcesChanged: true });
   }
 }
@@ -283,7 +287,13 @@ export function setRole(role: Role): void {
 }
 
 export function toggleTheme(): void {
-  set((s) => ({ dark: !s.dark }));
+  const dark = !get().dark;
+  set({ dark });
+  saveTheme(dark ? 'dark' : 'light');
+}
+
+export function setPrinting(printing: boolean): void {
+  set({ printing });
 }
 
 export function setMode(mode: Mode): void {

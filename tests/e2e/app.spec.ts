@@ -197,3 +197,111 @@ test('dark mode and the phone layout', async ({ page }) => {
   await page.locator('.bnav').getByRole('button', { name: 'Tema' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
+
+test('the chosen theme survives a reload and wins over the system', async ({ page }) => {
+  const html = page.locator('html');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Mode gelap' }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Mode terang' })).toBeVisible();
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+
+  await page.getByRole('button', { name: 'Mode terang' }).click();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Mode gelap' })).toBeVisible();
+  await expect(html).toHaveAttribute('data-theme', 'light');
+});
+
+test('the theme is right before the app has loaded', async ({ page }) => {
+  await page.goto('/');
+  await page.route('**/assets/*.js', (r) => r.abort());
+  const early = async (stored: string | null, colorScheme: 'light' | 'dark') => {
+    await page.emulateMedia({ colorScheme });
+    await page.evaluate((v) => (v ? localStorage.setItem('rangkai.theme', v) : localStorage.removeItem('rangkai.theme')), stored);
+    await page.reload();
+    await expect(page.locator('#root')).toBeEmpty();
+    return (await page.locator('html').getAttribute('data-theme')) ?? 'light';
+  };
+  expect(await early('dark', 'light')).toBe('dark');
+  expect(await early('light', 'dark')).toBe('light');
+  expect(await early(null, 'dark')).toBe('dark');
+  expect(await early(null, 'light')).toBe('light');
+  expect(await early('ungu', 'dark')).toBe('dark');
+});
+
+test('printing from dark mode uses the light colours, charts included', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openBoard(page, 'Ringkasan operasi');
+  await expect(page.locator('.grid canvas').first()).toBeVisible();
+  const look = () => page.evaluate(() => ({
+    theme: document.documentElement.dataset.theme,
+    ink: getComputedStyle(document.querySelector('.card-title')!).color,
+    charts: Array.from(document.querySelectorAll<HTMLCanvasElement>('.grid canvas')).map((c) => c.toDataURL()),
+  }));
+  await page.evaluate(() => document.fonts.ready);
+  const light = await look();
+  await page.getByRole('button', { name: 'Mode gelap' }).click();
+  const dark = await look();
+  expect(dark.charts[0]).not.toBe(light.charts[0]);
+
+  // The browser takes the page as it is when beforeprint returns, so everything must be redrawn by then.
+  await page.evaluate(() => {
+    const w = window as unknown as { printed: unknown };
+    window.print = () => {
+      window.dispatchEvent(new Event('beforeprint'));
+      w.printed = {
+        theme: document.documentElement.dataset.theme,
+        ink: getComputedStyle(document.querySelector('.card-title')!).color,
+        charts: Array.from(document.querySelectorAll<HTMLCanvasElement>('.grid canvas')).map((c) => c.toDataURL()),
+      };
+      window.dispatchEvent(new Event('afterprint'));
+    };
+  });
+  await page.getByRole('button', { name: 'Cetak', exact: true }).click();
+  expect(await page.evaluate(() => (window as unknown as { printed: unknown }).printed)).toEqual(light);
+  expect(await look()).toEqual(dark);
+  await expect(page.getByRole('button', { name: 'Mode terang' })).toBeVisible();
+});
+
+for (const [name, viewport] of [['a phone', { width: 390, height: 844 }], ['a short window', { width: 1360, height: 420 }]] as const) {
+  test(`printing from ${name} fills every chart, also those never scrolled to`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openBoard(page, 'Ringkasan operasi');
+    await expect(page.locator('.grid canvas').first()).toBeVisible();
+    // measured inside the same task as the event, like the browser capturing the page
+    const measure = (event: string | null) => page.evaluate((ev) => {
+      if (ev) window.dispatchEvent(new Event(ev));
+      return Array.from(document.querySelectorAll<HTMLElement>('.grid .chart')).map((box) => {
+        const canvas = box.querySelector('canvas');
+        const px = canvas?.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height).data;
+        return { box: box.clientWidth, canvas: canvas?.clientWidth ?? 0, drawn: !!px?.some((v) => v > 0) };
+      });
+    }, event);
+    const screen = await measure(null);
+    expect(screen.some((c) => !c.canvas)).toBe(true);
+
+    const print = await measure('beforeprint');
+    expect(print).toHaveLength(screen.length);
+    for (const c of print) expect(c).toEqual({ box: c.box, canvas: c.box, drawn: true });
+    if (viewport.width < 700) for (const c of print) expect(c.box).toBeGreaterThan(600);
+    else expect(print.map((c) => c.box)).toEqual(screen.map((c) => c.box));
+
+    // the screen goes back to what it was, charts included
+    await measure('afterprint');
+    await expect.poll(() => measure(null)).toEqual(screen);
+  });
+}
+
+test('a switch reached with the keyboard shows where the focus is', async ({ page }) => {
+  await openBoard(page, 'Ringkasan operasi');
+  await page.getByRole('button', { name: 'Ubah', exact: true }).click();
+  await cards(page).first().focus();
+  await page.keyboard.press('Enter');
+  const input = page.getByRole('dialog').getByRole('switch').first();
+  const outline = () => input.evaluate((n) => getComputedStyle(n.nextElementSibling!).outlineStyle);
+  expect(await outline()).toBe('none');
+  for (let i = 0; i < 60 && !(await input.evaluate((n) => n === document.activeElement)); i++) await page.keyboard.press('Tab');
+  await expect(input).toBeFocused();
+  expect(await outline()).toBe('solid');
+});

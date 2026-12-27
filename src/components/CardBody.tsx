@@ -3,7 +3,7 @@ import { deltaTone, fm, fmtDelta, fmtNum } from '../core/format';
 import { autoTitle } from '../core/query';
 import { GROUPS, MEASURES } from '../core/semantic';
 import type { Card, Tone } from '../core/types';
-import { useStore } from '../store/store';
+import { useDark } from '../store/selectors';
 import { Chart } from './Chart';
 
 export const TONES: Record<Tone, [string, string]> = {
@@ -15,7 +15,7 @@ const TONES_DARK: Record<Tone, [string, string]> = {
 };
 
 export function useTone(t: Tone | undefined): [string, string] {
-  const dark = useStore((s) => s.dark);
+  const dark = useDark();
   return (dark ? TONES_DARK : TONES)[t ?? 'blue'];
 }
 
@@ -43,7 +43,7 @@ function KpiBody({ card, r }: { card: Card; r: CardResult }) {
   const f = fm(card.q);
   const m = MEASURES[card.q.measure];
   const tone = useTone(m?.tone);
-  const dark = useStore((s) => s.dark);
+  const dark = useDark();
   const rc = ruleColor(r.single, card.q.rule);
   const ink = ruleInk(r.single, card.q.rule, dark);
   return (

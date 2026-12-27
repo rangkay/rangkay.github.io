@@ -8,13 +8,15 @@ import { useViewportWidth } from './components/hooks';
 import { Icon } from './components/Icon';
 import { Modals } from './components/Modals';
 import { DataScreen, HomeScreen } from './components/Screens';
-import { useCanEdit, useCurrentBoard } from './store/selectors';
+import { useCanEdit, useCurrentBoard, useDark } from './store/selectors';
 import {
   cancelRename, canEdit, deleteCard, openBoard, openComposer, openConnect, openNewBoard, redo, renameBoard, select, setMode, setRole,
   startRenameBoard, toast, toggleTheme, undo, useStore,
 } from './store/store';
 
 const MOBILE_BELOW = 900;
+/** What fits between the default margins of an A4 sheet, in CSS px. */
+const PAPER_WIDTH = 718;
 
 function share() {
   const url = window.location.href;
@@ -204,7 +206,8 @@ function useShortcuts() {
 
 function Shell() {
   const vw = useViewportWidth();
-  const dark = useStore((s) => s.dark);
+  const dark = useDark();
+  const printing = useStore((s) => s.printing);
   const fab = useFabActions();
   const { pathname } = useLocation();
   useShortcuts();
@@ -217,13 +220,15 @@ function Shell() {
   }, [pathname]);
 
   const mobile = vw < MOBILE_BELOW;
+  // Charts are drawn for a width in px, so a narrow screen takes the width of the paper before it is captured.
+  const paper = printing && vw < PAPER_WIDTH ? { width: PAPER_WIDTH, padding: 0 } : undefined;
   return (
     <div id="app">
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Lompat ke isi</a>
       {!mobile && <Side />}
       <div className="main">
         <TopBar />
-        <main className="screen" id="main" tabIndex={-1}><Outlet /></main>
+        <main className="screen" id="main" tabIndex={-1} style={paper}><Outlet /></main>
       </div>
       {mobile && <BottomNav />}
       <Fab key={pathname} actions={fab} />
