@@ -264,6 +264,35 @@ test('printing from dark mode uses the light colours, charts included', async ({
   await expect(page.getByRole('button', { name: 'Mode terang' })).toBeVisible();
 });
 
+for (const [name, viewport] of [['a phone', { width: 390, height: 844 }], ['a short window', { width: 1360, height: 420 }]] as const) {
+  test(`printing from ${name} fills every chart, also those never scrolled to`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openBoard(page, 'Ringkasan operasi');
+    await expect(page.locator('.grid canvas').first()).toBeVisible();
+    // measured inside the same task as the event, like the browser capturing the page
+    const measure = (event: string | null) => page.evaluate((ev) => {
+      if (ev) window.dispatchEvent(new Event(ev));
+      return Array.from(document.querySelectorAll<HTMLElement>('.grid .chart')).map((box) => {
+        const canvas = box.querySelector('canvas');
+        const px = canvas?.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height).data;
+        return { box: box.clientWidth, canvas: canvas?.clientWidth ?? 0, drawn: !!px?.some((v) => v > 0) };
+      });
+    }, event);
+    const screen = await measure(null);
+    expect(screen.some((c) => !c.canvas)).toBe(true);
+
+    const print = await measure('beforeprint');
+    expect(print).toHaveLength(screen.length);
+    for (const c of print) expect(c).toEqual({ box: c.box, canvas: c.box, drawn: true });
+    if (viewport.width < 700) for (const c of print) expect(c.box).toBeGreaterThan(600);
+    else expect(print.map((c) => c.box)).toEqual(screen.map((c) => c.box));
+
+    // the screen goes back to what it was, charts included
+    await measure('afterprint');
+    await expect.poll(() => measure(null)).toEqual(screen);
+  });
+}
+
 test('a switch reached with the keyboard shows where the focus is', async ({ page }) => {
   await openBoard(page, 'Ringkasan operasi');
   await page.getByRole('button', { name: 'Ubah', exact: true }).click();

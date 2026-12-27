@@ -28,7 +28,7 @@ interface Props {
 }
 
 /**
- * One ECharts instance per visual. It is created only once the element is on screen,
+ * One ECharts instance per visual. It is created only once the element is on screen or printed,
  * and resizes on the next animation frame when its box changes.
  */
 export function Chart({ kind, data, q, mini, color, highlight, onPick, label }: Props) {
@@ -38,6 +38,7 @@ export function Chart({ kind, data, q, mini, color, highlight, onPick, label }: 
   const [visible, setVisible] = useState(false);
   const dark = useDark();
   const printing = useStore((s) => s.printing);
+  const shown = visible || printing;
   const font = useSyncExternalStore(watchFont, chartFont, chartFont);
   const drawn = useRef({ font, printing });
 
@@ -66,7 +67,7 @@ export function Chart({ kind, data, q, mini, color, highlight, onPick, label }: 
   // Create / dispose the instance, and keep it sized to its box.
   useEffect(() => {
     const node = el.current;
-    if (!visible || !node) return;
+    if (!shown || !node) return;
     const chart = echarts.init(node, null, { renderer: 'canvas' });
     inst.current = chart;
     chart.on('click', (p) => {
@@ -88,7 +89,7 @@ export function Chart({ kind, data, q, mini, color, highlight, onPick, label }: 
       chart.dispose();
       inst.current = null;
     };
-  }, [visible]);
+  }, [shown]);
 
   // Apply the option whenever the inputs change.
   useEffect(() => {
@@ -97,9 +98,11 @@ export function Chart({ kind, data, q, mini, color, highlight, onPick, label }: 
     // The web font arriving only swaps the letters; replaying the entry animation would look like new data.
     // Print needs the finished chart at once, and coming back from it shows nothing new either.
     const swap = drawn.current.font !== font || drawn.current.printing !== printing;
+    // Printing can change the width of the page; the ResizeObserver would come too late for the paper.
+    if (drawn.current.printing !== printing) chart.resize();
     drawn.current = { font, printing };
     chart.setOption(buildOption(kind, data, q, { dark, mini, color, highlight, font, animate: !mini && !swap && !reducedMotion() }), { notMerge: true });
-  }, [visible, kind, data, q, dark, printing, mini, color, highlight, font]);
+  }, [shown, kind, data, q, dark, printing, mini, color, highlight, font]);
 
   return <div ref={el} className="chart" role="img" aria-label={label} />;
 }
