@@ -53,7 +53,7 @@ function KpiBody({ card, r }: { card: Card; r: CardResult }) {
         {!f.pct && f.unit && <span className="unit">{f.unit}</span>}
       </div>
       <div className={'delta ' + deltaTone(card.q, r.delta)}>
-        {r.delta >= 0 ? '▲' : '▼'} {fmtDelta(r.delta, f)}<span>dibanding periode sebelumnya</span>
+        {r.delta >= 0 ? '▲' : '▼'} {fmtDelta(r.delta, f)}<span className="vs">dibanding periode sebelumnya</span><span className="vs short" title="Dibanding periode sebelumnya">vs lalu</span>
       </div>
       <div className="kpi-spark">
         <Chart kind="spark" data={r} q={card.q} color={rc || tone[1]} mini />
